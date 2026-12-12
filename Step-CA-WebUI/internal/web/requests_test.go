@@ -29,6 +29,9 @@ type fakeCA struct {
 	next    int64
 	revoked map[string]int
 	failSig bool
+	caOnce  sync.Once
+	root    *x509.Certificate
+	inters  []*x509.Certificate
 }
 
 func newFakeCA(t *testing.T) *fakeCA {
@@ -218,5 +221,59 @@ func TestRevokeIsAdminOnly(t *testing.T) {
 	}
 	if len(e.ca.revoked) != 0 {
 		t.Fatal("revocation reached the CA")
+	}
+}
+
+// certs returns the fake CA as root and a second self-signed cert as "intermediate".
+func (f *fakeCA) certs() (*x509.Certificate, []*x509.Certificate, error) {
+	f.caOnce.Do(func() { f.root, f.inters, _ = f.makeCerts() })
+	return f.root, f.inters, nil
+}
+
+func (f *fakeCA) makeCerts() (*x509.Certificate, []*x509.Certificate, error) {
+	der, err := x509.CreateCertificate(rand.Reader, f.tpl, f.tpl, &f.key.PublicKey, f.key)
+	if err != nil {
+		return nil, nil, err
+	}
+	root, _ := x509.ParseCertificate(der)
+	it := *f.tpl
+	it.SerialNumber, it.Subject = big.NewInt(2), pkix.Name{CommonName: "Fake Intermediate"}
+	der, _ = x509.CreateCertificate(rand.Reader, &it, f.tpl, &f.key.PublicKey, f.key)
+	inter, _ := x509.ParseCertificate(der)
+	return root, []*x509.Certificate{inter}, nil
+}
+
+func TestPublicCADownloads(t *testing.T) {
+	e := newEnv(t) // not logged in
+	resp, body := e.get(t, "/ca")
+	if resp.StatusCode != 200 || resp.Request.URL.Path != "/ca" {
+		t.Fatalf("/ca not public: %d %s", resp.StatusCode, resp.Request.URL.Path)
+	}
+	root, inters, _ := e.ca.certs()
+	fp, _ := fingerprint(root)
+	if !strings.Contains(body, fp) || !strings.Contains(body, "Fake Intermediate") {
+		t.Fatal("fingerprint or intermediate missing on /ca")
+	}
+	for path, want := range map[string]string{"/ca/root.crt": "Fake CA", "/ca/intermediate.pem": "Fake Intermediate"} {
+		resp, b := e.get(t, path)
+		blk, _ := pem.Decode([]byte(b))
+		if resp.StatusCode != 200 || blk == nil {
+			t.Fatalf("%s: %d", path, resp.StatusCode)
+		}
+		c, _ := x509.ParseCertificate(blk.Bytes)
+		if c.Subject.CommonName != want {
+			t.Errorf("%s served %s", path, c.Subject.CommonName)
+		}
+	}
+	if _, b := e.get(t, "/ca/root.der"); b != string(root.Raw) {
+		t.Error("root.der is not the DER root")
+	}
+	if _, b := e.get(t, "/ca/chain.pem"); strings.Count(b, "BEGIN CERTIFICATE") != 1+len(inters) {
+		t.Error("chain.pem incomplete")
+	}
+	for _, bad := range []string{"/ca/key.pem", "/ca/root", "/ca/chain.der", "/ca/root.exe"} {
+		if resp, _ := e.get(t, bad); resp.StatusCode != 404 {
+			t.Errorf("%s: %d", bad, resp.StatusCode)
+		}
 	}
 }

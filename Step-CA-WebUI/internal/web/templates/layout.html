@@ -12,6 +12,7 @@
   {{if .Session}}
   <nav>
     <a href="/certs">Certificates</a>
+    <a href="/ca">CA</a>
     <a href="/requests">Requests{{if .Pending}} <span class="count">{{.Pending}}</span>{{end}}</a>
     {{if eq .Session.Role "admin"}}<a href="/audit">Audit log</a>{{end}}
     <a href="/account">{{.Session.User}}</a>
@@ -20,6 +21,8 @@
       <button type="submit" class="link">Sign out</button>
     </form>
   </nav>
+  {{else}}
+  <nav><a href="/ca">CA certificates</a><a href="/login">Sign in</a></nav>
   {{end}}
 </header>
 <main>

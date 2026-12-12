@@ -49,3 +49,6 @@ label.check input { width:auto; margin:0; }
 .count { display:inline-block; min-width:1.3em; padding:0 .35em; border-radius:999px; background:var(--bad); color:#fff; font-size:12px; text-align:center; }
 dd.err { color:var(--bad); }
 details { margin:1rem 0; } summary { cursor:pointer; color:var(--accent); }
+.ca-cert { margin-bottom:1rem; }
+dl.details.plain { border:0; padding:0; background:none; }
+.downloads { display:flex; gap:.5rem; flex-wrap:wrap; margin:1rem 0 0; }

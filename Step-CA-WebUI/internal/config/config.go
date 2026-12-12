@@ -25,6 +25,7 @@ type Config struct {
 
 	// Step CA connection.
 	CAURL                   string
+	PublicCAURL             string // CA URL as clients reach it, shown on /ca
 	RootCertPath            string
 	RootFingerprint         string
 	Provisioner             string
@@ -64,6 +65,7 @@ func Load() (*Config, error) {
 		AdminPasswordFile:       os.Getenv("WEBUI_ADMIN_PASSWORD_FILE"),
 		AdminPasswordHash:       os.Getenv("WEBUI_ADMIN_PASSWORD_HASH"),
 		CAURL:                   env("STEP_CA_URL", "https://step-ca:9000"),
+		PublicCAURL:             os.Getenv("WEBUI_PUBLIC_CA_URL"),
 		RootCertPath:            os.Getenv("STEP_ROOT"),
 		RootFingerprint:         os.Getenv("STEP_FINGERPRINT"),
 		Provisioner:             os.Getenv("STEP_PROVISIONER"),
@@ -104,6 +106,9 @@ func Load() (*Config, error) {
 	switch strings.ToLower(os.Getenv("WEBUI_REQUIRE_SEPARATE_APPROVER")) {
 	case "1", "true", "yes":
 		c.RequireSeparateApprover = true
+	}
+	if c.PublicCAURL == "" {
+		c.PublicCAURL = c.CAURL
 	}
 	if c.RootCertPath == "" && c.RootFingerprint == "" {
 		return nil, fmt.Errorf("set STEP_ROOT (path to root_ca.crt) or STEP_FINGERPRINT")

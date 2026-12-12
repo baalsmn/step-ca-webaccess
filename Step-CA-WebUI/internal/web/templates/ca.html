@@ -1,0 +1,21 @@
+{{define "content"}}
+<h1>CA certificates</h1>
+<p class="muted">Install the root certificate to trust certificates issued by this CA. These files are public; no sign-in is needed.
+With the step CLI: <code>step ca bootstrap --ca-url {{.Data.CAURL}} --fingerprint {{(index .Data.Certs 0).SHA256}} --install</code></p>
+{{range .Data.Certs}}
+<section class="card ca-cert">
+  <h2>{{.Label}}</h2>
+  <dl class="details plain">
+    <dt>Subject</dt><dd>{{.Subject}}</dd>
+    <dt>Issuer</dt><dd>{{.Issuer}}</dd>
+    <dt>Valid</dt><dd>{{fmtTime .NotBefore}} – {{fmtTime .NotAfter}}</dd>
+    <dt>SHA-256 fingerprint</dt><dd><code>{{.SHA256}}</code><br><code class="muted">{{.SHA256Col}}</code></dd>
+  </dl>
+  <p class="downloads">
+    <a class="button" href="/ca/{{.Slug}}.crt">Download .crt (PEM)</a>
+    <a class="button secondary" href="/ca/{{.Slug}}.der">Download .der</a>
+  </p>
+</section>
+{{end}}
+<p><a href="/ca/chain.pem">Full chain (intermediate + root, PEM)</a></p>
+{{end}}
