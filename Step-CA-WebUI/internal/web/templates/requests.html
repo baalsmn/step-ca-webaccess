@@ -1,0 +1,25 @@
+{{define "content"}}
+<div class="heading">
+  <h1>Certificate requests</h1>
+  <a class="button" href="/requests/new">New request</a>
+</div>
+<p class="muted">{{if .Data.All}}All requests, pending first.{{else}}Your requests.{{end}}</p>
+<table>
+  <thead><tr><th>Request</th><th>Common name</th><th>SANs</th><th>Type</th><th>Requester</th><th>Submitted</th><th>Status</th></tr></thead>
+  <tbody>
+  {{range .Data.Requests}}
+    <tr>
+      <td><a href="/requests/{{.ID}}"><code>{{.ID}}</code></a></td>
+      <td>{{.CommonName}}</td>
+      <td>{{join .SANs ", "}}</td>
+      <td>{{.Kind}}</td>
+      <td>{{.Requester}}</td>
+      <td>{{fmtTime .CreatedAt}}</td>
+      <td><span class="badge {{.Status}}">{{.Status}}</span></td>
+    </tr>
+  {{else}}
+    <tr><td colspan="7" class="muted">No requests yet.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}

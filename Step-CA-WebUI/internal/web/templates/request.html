@@ -1,0 +1,63 @@
+{{define "content"}}
+{{$csrf := .Session.CSRF}}
+{{with .Data}}{{$d := .}}{{with .Request}}
+<div class="heading">
+  <h1>{{if eq .Kind "renewal"}}Renewal{{else}}Request{{end}} <code>{{.ID}}</code></h1>
+  {{if eq .Status "approved"}}<a class="button" href="/requests/{{.ID}}/cert">Download certificate</a>{{end}}
+</div>
+<dl class="details">
+  <dt>Status</dt><dd><span class="badge {{.Status}}">{{.Status}}</span></dd>
+  <dt>Common name</dt><dd>{{.CommonName}}</dd>
+  <dt>SANs</dt><dd>{{join .SANs ", "}}</dd>
+  <dt>Key</dt><dd>{{.KeyAlg}}</dd>
+  <dt>Requested validity</dt><dd>{{if .NotAfter}}{{.NotAfter}}{{else}}CA default{{end}}</dd>
+  <dt>Requester</dt><dd>{{.Requester}}</dd>
+  <dt>Submitted</dt><dd>{{fmtTime .CreatedAt}}</dd>
+  {{if .Comment}}<dt>Comment</dt><dd>{{.Comment}}</dd>{{end}}
+  {{if $d.Previous}}<dt>Renews</dt><dd><a href="/requests/{{$d.Previous.ID}}">{{$d.Previous.ID}}</a>{{if $d.Previous.CertSerial}} (certificate <a href="/certs/{{$d.Previous.CertSerial}}">{{$d.Previous.CertSerial}}</a>){{end}}{{if .RevokePrevious}}, old certificate revoked on approval{{end}}</dd>{{end}}
+  {{if .DecidedBy}}<dt>Decided by</dt><dd>{{.DecidedBy}}{{if not .DecidedAt.IsZero}} at {{fmtTime .DecidedAt}}{{end}}</dd>{{end}}
+  {{if .DecisionNote}}<dt>Note</dt><dd>{{.DecisionNote}}</dd>{{end}}
+  {{if .LastError}}<dt>Last error</dt><dd class="err">{{.LastError}}</dd>{{end}}
+  {{if .CertSerial}}<dt>Certificate</dt><dd><a href="/certs/{{.CertSerial}}">{{.CertSerial}}</a>, valid until {{fmtTime .CertNotAfter}}</dd>{{end}}
+</dl>
+
+<div class="actions">
+{{if $d.CanApprove}}
+<section class="card">
+  <h2>Approve</h2>
+  <p class="muted">Sends the CSR to step-ca and issues the certificate.</p>
+  <form method="post" action="/requests/{{.ID}}/approve">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <label>Note (optional) <input name="note" maxlength="500"></label>
+    <button type="submit">Approve and issue</button>
+  </form>
+</section>
+<section class="card danger">
+  <h2>Reject</h2>
+  <form method="post" action="/requests/{{.ID}}/reject">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <label>Reason <input name="note" maxlength="500" required></label>
+    <button type="submit" class="danger">Reject</button>
+  </form>
+</section>
+{{else if $d.SelfBlocked}}
+<p class="muted">This is your own request; another administrator has to approve it.</p>
+{{end}}
+{{if eq .Status "approved"}}
+<section class="card">
+  <h2>Renew</h2>
+  <p class="muted">Re-signs the same CSR with a new validity period, after approval.</p>
+  <form method="post" action="/requests/{{.ID}}/renew">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <label>Validity <input name="not_after" placeholder="{{if .NotAfter}}{{.NotAfter}}{{else}}CA default{{end}}"></label>
+    <label class="check"><input type="checkbox" name="revoke_previous" value="yes"> Revoke the current certificate once the new one is issued</label>
+    <button type="submit">Request renewal</button>
+  </form>
+</section>
+{{end}}
+</div>
+
+<details><summary>CSR</summary><pre class="pem">{{.CSR}}</pre></details>
+<p><a href="/requests">← All requests</a></p>
+{{end}}{{end}}
+{{end}}

@@ -17,8 +17,23 @@ A small, fully dockerized HTTPS web interface for an existing
 - **List of issued certificates.** Read straight from step-ca's database
   (read-only), with status (valid / expired / revoked), SANs, provisioner,
   search, a detail page and PEM download.
+- **Certificate requests with approval.** Users paste a CSR (the key stays on
+  their machine). An administrator reviews the subject, SANs and key, then
+  approves it (the UI sends it to step-ca with `step ca sign`) or rejects it
+  with a reason. If the CA refuses (policy, maximum duration…), the request
+  stays pending and shows the CA's error.
+- **Renewal.** Any certificate issued through a request can be renewed: the
+  same CSR is re-signed with a new validity period after approval, optionally
+  revoking the old certificate as *superseded*. Certificates issued outside the
+  UI are renewed with `step ca renew` where their key lives.
+- **Revocation.** Administrators can revoke any certificate in the CA's
+  database, with an RFC 5280 reason code and note, after an explicit
+  confirmation.
+- **Roles.** `admin` (approve, reject, revoke, audit log) and `requester`
+  (submit requests, follow and renew their own, view the certificate list).
 - **Audit log.** Logins, failures, lockouts, logouts, password changes, user
-  changes, certificate downloads, rejected CSRF requests and the UI's own
+  changes, request submissions, approvals, rejections, signing errors,
+  revocations, denied admin actions, certificate downloads, rejected CSRF requests and the UI's own
   certificate issuance/renewal are appended as JSON lines to `/data/audit.log`,
   mirrored to the container log, and shown on the *Audit log* page.
 
@@ -87,6 +102,8 @@ instead (see `docker-compose.test.yml` for an example). For `mysql` or
 | `STEPCA_DB_DATASOURCE` | `/stepca/db` | Directory, file or DSN |
 | `STEPCA_DB_NAME` | `step` | SQL database name |
 | `WEBUI_CERT_CACHE_TTL` | `30s` | How long a database read is reused |
+| `WEBUI_REQUIRE_SEPARATE_APPROVER` | `false` | `true`: an admin cannot approve their own request (four-eyes) |
+| `WEBUI_MAX_CERT_VALIDITY` | `8760h` | Longest validity a request may ask for (the CA's own limits still apply) |
 | `WEBUI_SESSION_IDLE` / `WEBUI_SESSION_MAX` | `30m` / `8h` | Session timeouts |
 | `WEBUI_LOGIN_MAX_FAILURES` / `WEBUI_LOGIN_FAILURE_WINDOW` / `WEBUI_LOGIN_LOCKOUT` | `5` / `15m` / `15m` | Brute-force protection |
 
@@ -94,12 +111,15 @@ instead (see `docker-compose.test.yml` for an example). For `mysql` or
 
 ```sh
 docker compose exec webui webui user list
-docker compose exec -T webui webui user add alice   <<< 'a-long-password-here'
-docker compose exec -T webui webui user passwd alice <<< 'another-long-password'
+docker compose exec -T webui webui user add alice requester <<< 'a-long-password-here'
+docker compose exec -T webui webui user add bob             <<< 'another-long-password'   # admin
+docker compose exec webui webui user role alice admin
+docker compose exec -T webui webui user passwd alice <<< 'a-new-long-password'
 docker compose exec webui webui user delete alice
 ```
 
-Passwords need at least 12 characters. Users can change their own password on
+The role defaults to `admin`; accounts created before roles existed are
+admins. Passwords need at least 12 characters. Users can change their own password on
 the *Account* page; that signs out their other sessions. CLI changes are picked
 up by the running server and are audit-logged.
 
@@ -114,15 +134,21 @@ scripts/integration-test.sh      # builds the image, starts a real step-ca conta
 The integration tests check that the UI serves HTTPS with a certificate issued
 by the test CA, that login works and only an Argon2id hash is stored, that a
 certificate issued and revoked directly with `step` shows up with its status
-and provisioner, that the PEM download works, and that security events reach
-the audit log. `KEEP_STACK=1` leaves the stack running
+and provisioner, that the PEM download works, that security events reach
+the audit log, and the full request workflow: a requester submits a CSR, cannot
+approve it, an admin approves it, the downloaded chain verifies against the CA
+root with the requested validity, a renewal re-issues it and revokes the old
+certificate, an admin revokes the new one, and a request the CA refuses stays
+pending and can be rejected. `KEEP_STACK=1` leaves the stack running
 (`https://localhost:18443`, user `admin`, password in `test/fixtures/`).
 
 Offline builds: run `go mod vendor` first; the Dockerfile uses `./vendor` when present.
 
 ## Limitations
 
-- Read-only: no issuing or revoking from the UI yet.
+- Signing and revocation use the configured JWK provisioner, so the CA's
+  provisioner policies apply to everything the UI issues. The UI cannot
+  generate private keys for users (by design).
+- No user management in the UI yet (use the `webui user` CLI).
 - Only X.509 certificates are listed (not SSH certificates).
-- All accounts have the same (full read) rights.
 - Sessions are in memory, so a restart signs everyone out.

@@ -43,6 +43,10 @@ type Config struct {
 	DBName       string // database name for SQL backends
 	CacheTTL     time.Duration
 
+	// Certificate requests.
+	RequireSeparateApprover bool          // an admin may not approve their own request
+	MaxValidity             time.Duration // upper bound for a requested validity
+
 	// Session and login policy.
 	SessionIdle     time.Duration
 	SessionMax      time.Duration
@@ -80,6 +84,7 @@ func Load() (*Config, error) {
 		def  string
 	}{
 		{&c.TLSCheckEvery, "WEBUI_TLS_CHECK_INTERVAL", "10m"},
+		{&c.MaxValidity, "WEBUI_MAX_CERT_VALIDITY", "8760h"},
 		{&c.CacheTTL, "WEBUI_CERT_CACHE_TTL", "30s"},
 		{&c.SessionIdle, "WEBUI_SESSION_IDLE", "30m"},
 		{&c.SessionMax, "WEBUI_SESSION_MAX", "8h"},
@@ -95,6 +100,10 @@ func Load() (*Config, error) {
 		if c.MaxFailures, err = strconv.Atoi(v); err != nil || c.MaxFailures < 1 {
 			return nil, fmt.Errorf("WEBUI_LOGIN_MAX_FAILURES must be a positive integer")
 		}
+	}
+	switch strings.ToLower(os.Getenv("WEBUI_REQUIRE_SEPARATE_APPROVER")) {
+	case "1", "true", "yes":
+		c.RequireSeparateApprover = true
 	}
 	if c.RootCertPath == "" && c.RootFingerprint == "" {
 		return nil, fmt.Errorf("set STEP_ROOT (path to root_ca.crt) or STEP_FINGERPRINT")
