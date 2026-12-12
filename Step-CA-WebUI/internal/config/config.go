@@ -32,6 +32,13 @@ type Config struct {
 	ProvisionerPasswordFile string
 	StepBinary              string
 
+	// CA admin API (settings pages).
+	AdminSubject        string
+	AdminProvisioner    string
+	AdminPasswordFileCA string
+	CAConfigPath        string
+	DisableSettings     bool
+
 	// TLS certificate of the web UI itself.
 	TLSCommonName string
 	TLSSANs       []string
@@ -71,6 +78,10 @@ func Load() (*Config, error) {
 		Provisioner:             os.Getenv("STEP_PROVISIONER"),
 		ProvisionerPasswordFile: os.Getenv("STEP_PROVISIONER_PASSWORD_FILE"),
 		StepBinary:              env("STEP_BINARY", "step"),
+		AdminSubject:            env("STEP_ADMIN_SUBJECT", "step"),
+		AdminProvisioner:        os.Getenv("STEP_ADMIN_PROVISIONER"),
+		AdminPasswordFileCA:     os.Getenv("STEP_ADMIN_PASSWORD_FILE"),
+		CAConfigPath:            env("STEPCA_CONFIG", "/stepca/ca.json"),
 		TLSCommonName:           env("WEBUI_TLS_CN", "localhost"),
 		TLSSANs:                 splitList(os.Getenv("WEBUI_TLS_SANS")),
 		TLSNotAfter:             os.Getenv("WEBUI_TLS_NOT_AFTER"),
@@ -106,6 +117,16 @@ func Load() (*Config, error) {
 	switch strings.ToLower(os.Getenv("WEBUI_REQUIRE_SEPARATE_APPROVER")) {
 	case "1", "true", "yes":
 		c.RequireSeparateApprover = true
+	}
+	if c.AdminProvisioner == "" {
+		c.AdminProvisioner = c.Provisioner
+	}
+	if c.AdminPasswordFileCA == "" {
+		c.AdminPasswordFileCA = c.ProvisionerPasswordFile
+	}
+	switch strings.ToLower(os.Getenv("WEBUI_DISABLE_CA_SETTINGS")) {
+	case "1", "true", "yes":
+		c.DisableSettings = true
 	}
 	if c.PublicCAURL == "" {
 		c.PublicCAURL = c.CAURL

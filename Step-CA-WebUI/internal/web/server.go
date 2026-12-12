@@ -56,8 +56,10 @@ type Options struct {
 	MaxValidity             time.Duration
 	// CACerts returns the CA root and intermediate certificates, published
 	// without login on /ca.
-	CACerts     func() (root *x509.Certificate, intermediates []*x509.Certificate, err error)
-	Info        CAInfo
+	CACerts func() (root *x509.Certificate, intermediates []*x509.Certificate, err error)
+	Info    CAInfo
+	// Settings enables the CA settings pages (admin API).
+	Settings    SettingsOptions
 	SessionIdle time.Duration
 	SessionMax  time.Duration
 	MaxFailures int
@@ -92,9 +94,10 @@ func New(opt Options) (*Server, error) {
 		},
 		"join":    strings.Join,
 		"list":    func(v ...string) []string { return v },
+		"isTrue":  func(b *bool) bool { return b != nil && *b },
 		"reasons": func() any { return ca.ReasonCodes },
 	}
-	for _, page := range []string{"login", "certs", "cert", "account", "audit", "error", "ca", "requests", "request", "request_new"} {
+	for _, page := range []string{"login", "certs", "cert", "account", "audit", "error", "ca", "requests", "settings_provisioners", "settings_provisioner", "settings_admins", "settings_policy", "settings_config", "request", "request_new"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/"+page+".html")
 		if err != nil {
 			return nil, err
@@ -118,6 +121,7 @@ func New(opt Options) (*Server, error) {
 	s.mux.HandleFunc("GET /account", s.auth(s.accountPage))
 	s.mux.HandleFunc("POST /account/password", s.auth(s.changePassword))
 	s.mux.HandleFunc("GET /audit", s.admin(s.auditPage))
+	s.registerSettings()
 	s.mux.HandleFunc("POST /certs/{serial}/revoke", s.admin(s.revokeCert))
 	s.mux.HandleFunc("GET /requests", s.auth(s.requestList))
 	s.mux.HandleFunc("GET /requests/new", s.auth(s.requestNewPage))
@@ -243,14 +247,15 @@ func (s *Server) admin(next handler) http.HandlerFunc {
 }
 
 type pageData struct {
-	Title   string
-	Session *Session
-	Pending int
-	CA      CAInfo
-	WebCert string
-	Error   string
-	Notice  string
-	Data    any
+	Title    string
+	Session  *Session
+	Pending  int
+	Settings bool
+	CA       CAInfo
+	WebCert  string
+	Error    string
+	Notice   string
+	Data     any
 }
 
 func (s *Server) render(w http.ResponseWriter, status int, page string, d pageData) {
@@ -258,6 +263,7 @@ func (s *Server) render(w http.ResponseWriter, status int, page string, d pageDa
 	if s.opt.Info.WebUICert != nil {
 		d.WebCert = s.opt.Info.WebUICert()
 	}
+	d.Settings = s.opt.Settings.Admin != nil
 	if d.Session != nil && d.Session.Role == users.RoleAdmin && s.opt.Requests != nil {
 		d.Pending = s.opt.Requests.PendingCount()
 	}
