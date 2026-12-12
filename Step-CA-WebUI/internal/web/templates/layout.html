@@ -12,7 +12,8 @@
   {{if .Session}}
   <nav>
     <a href="/certs">Certificates</a>
-    <a href="/audit">Audit log</a>
+    <a href="/requests">Requests{{if .Pending}} <span class="count">{{.Pending}}</span>{{end}}</a>
+    {{if eq .Session.Role "admin"}}<a href="/audit">Audit log</a>{{end}}
     <a href="/account">{{.Session.User}}</a>
     <form method="post" action="/logout" class="inline">
       <input type="hidden" name="csrf" value="{{.Session.CSRF}}">

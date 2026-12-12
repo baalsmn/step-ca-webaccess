@@ -2,7 +2,9 @@
 package web
 
 import (
+	"context"
 	"crypto/subtle"
+	"crypto/x509"
 	"embed"
 	"errors"
 	"fmt"
@@ -16,7 +18,9 @@ import (
 	"time"
 
 	"github.com/baalsmn/step-ca-webaccess/Step-CA-WebUI/internal/audit"
+	"github.com/baalsmn/step-ca-webaccess/Step-CA-WebUI/internal/ca"
 	"github.com/baalsmn/step-ca-webaccess/Step-CA-WebUI/internal/certs"
+	"github.com/baalsmn/step-ca-webaccess/Step-CA-WebUI/internal/requests"
 	"github.com/baalsmn/step-ca-webaccess/Step-CA-WebUI/internal/users"
 )
 
@@ -35,17 +39,27 @@ type CAInfo struct {
 	WebUICert func() string
 }
 
+// CAWriter performs operations that change the CA (see package ca).
+type CAWriter interface {
+	Revoke(ctx context.Context, serial string, reasonCode int, reason string) error
+	Sign(ctx context.Context, csrPEM []byte, notAfter string) ([]byte, *x509.Certificate, error)
+}
+
 // Options configure the server.
 type Options struct {
-	Users       *users.Store
-	Audit       *audit.Logger
-	Certs       *certs.Cache
-	CA          CAInfo
-	SessionIdle time.Duration
-	SessionMax  time.Duration
-	MaxFailures int
-	Window      time.Duration
-	Lockout     time.Duration
+	Users                   *users.Store
+	Audit                   *audit.Logger
+	Certs                   *certs.Cache
+	Requests                *requests.Store
+	CA                      CAWriter
+	RequireSeparateApprover bool
+	MaxValidity             time.Duration
+	Info                    CAInfo
+	SessionIdle             time.Duration
+	SessionMax              time.Duration
+	MaxFailures             int
+	Window                  time.Duration
+	Lockout                 time.Duration
 }
 
 // Server is the HTTP handler.
@@ -73,10 +87,11 @@ func New(opt Options) (*Server, error) {
 			}
 			return t.UTC().Format("2006-01-02 15:04 UTC")
 		},
-		"join": strings.Join,
-		"list": func(v ...string) []string { return v },
+		"join":    strings.Join,
+		"list":    func(v ...string) []string { return v },
+		"reasons": func() any { return ca.ReasonCodes },
 	}
-	for _, page := range []string{"login", "certs", "cert", "account", "audit", "error"} {
+	for _, page := range []string{"login", "certs", "cert", "account", "audit", "error", "requests", "request", "request_new"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/"+page+".html")
 		if err != nil {
 			return nil, err
@@ -97,7 +112,16 @@ func New(opt Options) (*Server, error) {
 	s.mux.HandleFunc("GET /certs/{serial}/pem", s.auth(s.certPEM))
 	s.mux.HandleFunc("GET /account", s.auth(s.accountPage))
 	s.mux.HandleFunc("POST /account/password", s.auth(s.changePassword))
-	s.mux.HandleFunc("GET /audit", s.auth(s.auditPage))
+	s.mux.HandleFunc("GET /audit", s.admin(s.auditPage))
+	s.mux.HandleFunc("POST /certs/{serial}/revoke", s.admin(s.revokeCert))
+	s.mux.HandleFunc("GET /requests", s.auth(s.requestList))
+	s.mux.HandleFunc("GET /requests/new", s.auth(s.requestNewPage))
+	s.mux.HandleFunc("POST /requests", s.auth(s.requestSubmit))
+	s.mux.HandleFunc("GET /requests/{id}", s.auth(s.requestDetail))
+	s.mux.HandleFunc("GET /requests/{id}/cert", s.auth(s.requestCert))
+	s.mux.HandleFunc("POST /requests/{id}/approve", s.admin(s.requestApprove))
+	s.mux.HandleFunc("POST /requests/{id}/reject", s.admin(s.requestReject))
+	s.mux.HandleFunc("POST /requests/{id}/renew", s.auth(s.requestRenew))
 	go func() {
 		for range time.Tick(time.Minute) {
 			s.sessions.gc()
@@ -167,6 +191,16 @@ func (s *Server) auth(next handler) http.HandlerFunc {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
+		u, err := s.opt.Users.Get(sess.User)
+		if err != nil { // account deleted
+			s.sessions.destroy(id)
+			clearCookie(w)
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+		view := *sess
+		view.Role = u.Role
+		sess = &view
 		if r.Method == http.MethodPost {
 			tok := r.PostFormValue("csrf")
 			if subtle.ConstantTimeCompare([]byte(tok), []byte(sess.CSRF)) != 1 {
@@ -191,9 +225,22 @@ func clearCookie(w http.ResponseWriter) {
 		Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 }
 
+// admin is auth plus the admin role.
+func (s *Server) admin(next handler) http.HandlerFunc {
+	return s.auth(func(w http.ResponseWriter, r *http.Request, sess *Session) {
+		if sess.Role != users.RoleAdmin {
+			s.opt.Audit.Log(audit.AccessDenied, sess.User, clientIP(r), false, map[string]string{"path": r.URL.Path})
+			s.render(w, http.StatusForbidden, "error", pageData{Title: "Forbidden", Session: sess, Error: "This needs an administrator account."})
+			return
+		}
+		next(w, r, sess)
+	})
+}
+
 type pageData struct {
 	Title   string
 	Session *Session
+	Pending int
 	CA      CAInfo
 	WebCert string
 	Error   string
@@ -202,9 +249,12 @@ type pageData struct {
 }
 
 func (s *Server) render(w http.ResponseWriter, status int, page string, d pageData) {
-	d.CA = s.opt.CA
-	if s.opt.CA.WebUICert != nil {
-		d.WebCert = s.opt.CA.WebUICert()
+	d.CA = s.opt.Info
+	if s.opt.Info.WebUICert != nil {
+		d.WebCert = s.opt.Info.WebUICert()
+	}
+	if d.Session != nil && d.Session.Role == users.RoleAdmin && s.opt.Requests != nil {
+		d.Pending = s.opt.Requests.PendingCount()
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
@@ -309,7 +359,17 @@ func (s *Server) findCert(w http.ResponseWriter, r *http.Request, sess *Session)
 
 func (s *Server) certDetail(w http.ResponseWriter, r *http.Request, sess *Session) {
 	if c := s.findCert(w, r, sess); c != nil {
-		s.render(w, http.StatusOK, "cert", pageData{Title: c.CommonName, Session: sess, Data: c})
+		d := certDetailData{Cert: c}
+		if s.opt.Requests != nil {
+			for _, rq := range s.opt.Requests.List("") {
+				if rq.CertSerial == c.Serial {
+					d.Request = rq
+					break
+				}
+			}
+		}
+		notice := map[string]string{"revoked": "Certificate revoked."}[r.URL.Query().Get("ok")]
+		s.render(w, http.StatusOK, "cert", pageData{Title: c.CommonName, Session: sess, Data: d, Notice: notice})
 	}
 }
 

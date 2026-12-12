@@ -1,5 +1,7 @@
 {{define "content"}}
-{{with .Data}}
+{{$admin := eq .Session.Role "admin"}}
+{{$csrf := .Session.CSRF}}
+{{with .Data}}{{$req := .Request}}{{with .Cert}}
 <div class="heading">
   <h1>{{if .CommonName}}{{.CommonName}}{{else}}(no CN){{end}}</h1>
   <a class="button" href="/certs/{{.Serial}}/pem">Download PEM</a>
@@ -16,8 +18,45 @@
   <dt>Valid until</dt><dd>{{fmtTime .NotAfter}}{{if eq .Status "valid"}} ({{.TimeLeft}}){{end}}</dd>
   <dt>Key</dt><dd>{{.KeyAlgorithm}}</dd>
   <dt>Provisioner</dt><dd>{{.Provisioner}}{{if .ProvisionerType}} ({{.ProvisionerType}}){{end}}</dd>
+  <dt>Request</dt><dd>{{if $req}}<a href="/requests/{{$req.ID}}">{{$req.ID}}</a> by {{$req.Requester}}{{else}}issued outside the web UI{{end}}</dd>
 </dl>
+
+<div class="actions">
+{{if $req}}{{if eq $req.Status "approved"}}
+<section class="card">
+  <h2>Renew</h2>
+  <p class="muted">Re-signs the original request with a new validity period. The renewal goes to the approval queue.</p>
+  <form method="post" action="/requests/{{$req.ID}}/renew">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <label>Validity <input name="not_after" placeholder="{{if $req.NotAfter}}{{$req.NotAfter}}{{else}}CA default{{end}}"></label>
+    <label class="check"><input type="checkbox" name="revoke_previous" value="yes"> Revoke this certificate once the new one is issued</label>
+    <button type="submit">Request renewal</button>
+  </form>
+</section>
+{{end}}{{else}}
+<section class="card">
+  <h2>Renew</h2>
+  <p class="muted">This certificate was not requested through the web UI, so the UI has no request to re-sign. Renew it with <code>step ca renew</code> on the machine that holds its key, or submit a new request.</p>
+</section>
+{{end}}
+
+{{if and $admin (ne .Status "revoked")}}
+<section class="card danger">
+  <h2>Revoke</h2>
+  <form method="post" action="/certs/{{.Serial}}/revoke">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <label>Reason
+      <select name="reason_code">{{range reasons}}<option value="{{.Code}}">{{.Label}}</option>{{end}}</select>
+    </label>
+    <label>Note (optional) <input name="reason" maxlength="200"></label>
+    <label class="check"><input type="checkbox" name="confirm" value="yes" required> I understand revocation cannot be undone</label>
+    <button type="submit" class="danger">Revoke certificate</button>
+  </form>
+</section>
+{{end}}
+</div>
+
 <pre class="pem">{{printf "%s" .PEM}}</pre>
 <p><a href="/certs">← All certificates</a></p>
-{{end}}
+{{end}}{{end}}
 {{end}}

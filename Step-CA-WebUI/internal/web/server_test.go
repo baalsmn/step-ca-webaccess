@@ -15,6 +15,7 @@ import (
 
 	"github.com/baalsmn/step-ca-webaccess/Step-CA-WebUI/internal/audit"
 	"github.com/baalsmn/step-ca-webaccess/Step-CA-WebUI/internal/certs"
+	"github.com/baalsmn/step-ca-webaccess/Step-CA-WebUI/internal/requests"
 	"github.com/baalsmn/step-ca-webaccess/Step-CA-WebUI/internal/users"
 )
 
@@ -26,18 +27,28 @@ type env struct {
 	ts     *httptest.Server
 	client *http.Client
 	audit  string
+	ca     *fakeCA
+	reqs   *requests.Store
 }
+
+// separateApprover is read by newEnv; tests that need it set it temporarily.
+var separateApprover bool
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	dir := t.TempDir()
 	store, _ := users.Open(filepath.Join(dir, "users.json"))
 	h, _ := users.HashPassword("initial-password-1")
-	store.Create("admin", h)
+	store.Create("admin", h, users.RoleAdmin)
+	store.Create("alice", h, users.RoleRequester)
+	store.Create("bob", h, users.RoleRequester)
 	al, _ := audit.Open(filepath.Join(dir, "audit.log"), nil)
 	t.Cleanup(func() { al.Close() })
+	reqs, _ := requests.Open(filepath.Join(dir, "requests.json"))
+	fca := newFakeCA(t)
 	srv, err := New(Options{Users: store, Audit: al, Certs: certs.NewCache(fakeReader{}, time.Second),
-		CA: CAInfo{URL: "https://ca"}, SessionIdle: time.Hour, SessionMax: time.Hour,
+		Requests: reqs, CA: fca, RequireSeparateApprover: separateApprover, MaxValidity: 8760 * time.Hour,
+		Info: CAInfo{URL: "https://ca"}, SessionIdle: time.Hour, SessionMax: time.Hour,
 		MaxFailures: 3, Window: time.Minute, Lockout: time.Minute})
 	if err != nil {
 		t.Fatal(err)
@@ -46,7 +57,7 @@ func newEnv(t *testing.T) *env {
 	t.Cleanup(ts.Close)
 	c := ts.Client()
 	c.Jar, _ = cookiejar.New(nil)
-	return &env{ts: ts, client: c, audit: filepath.Join(dir, "audit.log")}
+	return &env{ts: ts, client: c, audit: filepath.Join(dir, "audit.log"), ca: fca, reqs: reqs}
 }
 
 func (e *env) post(t *testing.T, path string, form url.Values, origin bool) *http.Response {
@@ -165,7 +176,7 @@ func TestChangePassword(t *testing.T) {
 		t.Fatalf("password change failed: %d %s", r.StatusCode, r.Request.URL)
 	}
 	// Old password no longer works, new one does.
-	e2 := &env{ts: e.ts, client: e.ts.Client(), audit: e.audit}
+	e2 := &env{ts: e.ts, client: &http.Client{Transport: e.ts.Client().Transport}, audit: e.audit}
 	e2.client.Jar, _ = cookiejar.New(nil)
 	if r := e2.post(t, "/login", url.Values{"username": {"admin"}, "password": {"initial-password-1"}}, true); r.StatusCode != 401 {
 		t.Fatalf("old password still valid: %d", r.StatusCode)

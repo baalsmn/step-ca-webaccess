@@ -89,9 +89,11 @@ func get(t *testing.T, c *http.Client, path string) (*http.Response, string) {
 	return resp, string(b)
 }
 
-func login(t *testing.T, c *http.Client) {
+func login(t *testing.T, c *http.Client) { loginAs(t, c, "admin", adminPass) }
+
+func loginAs(t *testing.T, c *http.Client, user, pass string) {
 	t.Helper()
-	resp, _ := post(t, c, "/login", url.Values{"username": {"admin"}, "password": {adminPass}})
+	resp, _ := post(t, c, "/login", url.Values{"username": {user}, "password": {pass}})
 	if resp.Request.URL.Path != "/certs" {
 		t.Fatalf("login failed: ended on %s (%d)", resp.Request.URL.Path, resp.StatusCode)
 	}

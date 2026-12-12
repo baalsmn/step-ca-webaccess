@@ -38,16 +38,16 @@ func TestStoreNeverWritesPlaintext(t *testing.T) {
 	}
 	const pw = "super-secret-password-123"
 	h, _ := HashPassword(pw)
-	if err := s.Create("admin", h); err != nil {
+	if err := s.Create("admin", h, RoleAdmin); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Create("admin", h); err != ErrExists {
+	if err := s.Create("admin", h, RoleAdmin); err != ErrExists {
 		t.Fatalf("want ErrExists, got %v", err)
 	}
-	if err := s.Create("bad name!", h); err != ErrInvalidName {
+	if err := s.Create("bad name!", h, RoleAdmin); err != ErrInvalidName {
 		t.Fatalf("want ErrInvalidName, got %v", err)
 	}
-	if err := s.Create("x", "plaintext"); err != ErrInvalidHash {
+	if err := s.Create("x", "plaintext", RoleAdmin); err != ErrInvalidHash {
 		t.Fatalf("store must reject non-hash values, got %v", err)
 	}
 	b, _ := os.ReadFile(path)
@@ -74,7 +74,7 @@ func TestStoreReloadsExternalChanges(t *testing.T) {
 	server, _ := Open(path)
 	cli, _ := Open(path)
 	h, _ := HashPassword("another-long-password")
-	if err := cli.Create("ops", h); err != nil {
+	if err := cli.Create("ops", h, RoleRequester); err != nil {
 		t.Fatal(err)
 	}
 	if err := server.Authenticate("ops", "another-long-password"); err != nil {
@@ -88,5 +88,25 @@ func TestValidatePassword(t *testing.T) {
 	}
 	if ValidatePassword("long-enough-pass") != nil {
 		t.Fatal("valid password rejected")
+	}
+}
+
+func TestRoles(t *testing.T) {
+	s, _ := Open(filepath.Join(t.TempDir(), "users.json"))
+	h, _ := HashPassword("long-enough-password")
+	if err := s.Create("x", h, "root"); err == nil {
+		t.Fatal("unknown role accepted")
+	}
+	s.Create("req", h, RoleRequester)
+	if u, _ := s.Get("req"); u.Role != RoleRequester {
+		t.Fatalf("role = %q", u.Role)
+	}
+	// Legacy accounts without a role are admins.
+	s.users["old"] = &User{Username: "old", PasswordHash: h}
+	if u, _ := s.Get("old"); u.Role != RoleAdmin {
+		t.Fatalf("legacy role = %q", u.Role)
+	}
+	if err := s.SetRole("req", RoleAdmin); err != nil {
+		t.Fatal(err)
 	}
 }

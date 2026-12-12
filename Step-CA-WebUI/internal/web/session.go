@@ -12,6 +12,7 @@ import (
 // identifier; nothing about the user is stored client-side.
 type Session struct {
 	User     string
+	Role     string // filled per request from the user store
 	CSRF     string
 	Created  time.Time
 	LastSeen time.Time

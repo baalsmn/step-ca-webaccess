@@ -43,9 +43,19 @@ var (
 	dummyHash, _    = HashPassword("timing-equaliser-not-a-real-password")
 )
 
+// Roles. Accounts created before roles existed have no role and are admins.
+const (
+	RoleAdmin     = "admin"     // everything: approve, revoke, renew, audit log
+	RoleRequester = "requester" // submit and follow own requests, view the certificate list
+)
+
+// ValidRole reports whether r is a known role.
+func ValidRole(r string) bool { return r == RoleAdmin || r == RoleRequester }
+
 // User is a stored account.
 type User struct {
 	Username     string    `json:"username"`
+	Role         string    `json:"role,omitempty"`
 	PasswordHash string    `json:"password_hash"`
 	CreatedAt    time.Time `json:"created_at"`
 	PasswordSet  time.Time `json:"password_set_at"`
@@ -134,11 +144,46 @@ func (s *Store) List() []string {
 	return out
 }
 
+// Get returns a copy of the user with its effective role.
+func (s *Store) Get(username string) (*User, error) {
+	s.refresh()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	u, ok := s.users[username]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	c := *u
+	if c.Role == "" {
+		c.Role = RoleAdmin
+	}
+	return &c, nil
+}
+
+// SetRole changes a user's role.
+func (s *Store) SetRole(username, role string) error {
+	s.refresh()
+	if !ValidRole(role) {
+		return fmt.Errorf("unknown role %q", role)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u, ok := s.users[username]
+	if !ok {
+		return ErrNotFound
+	}
+	u.Role = role
+	return s.saveLocked()
+}
+
 // Create adds a user with an already computed hash.
-func (s *Store) Create(username, hash string) error {
+func (s *Store) Create(username, hash, role string) error {
 	s.refresh()
 	if !usernamePattern.MatchString(username) {
 		return ErrInvalidName
+	}
+	if !ValidRole(role) {
+		return fmt.Errorf("unknown role %q", role)
 	}
 	if _, err := parseHash(hash); err != nil {
 		return err
@@ -149,7 +194,7 @@ func (s *Store) Create(username, hash string) error {
 		return ErrExists
 	}
 	now := time.Now().UTC()
-	s.users[username] = &User{Username: username, PasswordHash: hash, CreatedAt: now, PasswordSet: now}
+	s.users[username] = &User{Username: username, Role: role, PasswordHash: hash, CreatedAt: now, PasswordSet: now}
 	return s.saveLocked()
 }
 

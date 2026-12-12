@@ -1,0 +1,20 @@
+{{define "content"}}
+<section class="card wide">
+  <h1>New certificate request</h1>
+  <p class="muted">Create the key and CSR on the machine that will use the certificate, for example:<br>
+  <code>step certificate create host.lan host.csr host.key --csr --san host.lan</code> or
+  <code>openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout host.key -out host.csr -subj /CN=host.lan -addext subjectAltName=DNS:host.lan</code>.
+  The private key never leaves that machine.</p>
+  <form method="post" action="/requests">
+    <input type="hidden" name="csrf" value="{{.Session.CSRF}}">
+    <label>CSR (PEM)
+      <textarea name="csr" rows="12" required placeholder="-----BEGIN CERTIFICATE REQUEST-----">{{.Data.CSR}}</textarea>
+    </label>
+    <label>Validity (optional, e.g. 24h, 720h; at most {{.Data.MaxValidity}}, and within the CA's limits)
+      <input name="not_after" value="{{.Data.NotAfter}}" placeholder="CA default">
+    </label>
+    <label>Comment for the approver (optional) <input name="comment" maxlength="500" value="{{.Data.Comment}}"></label>
+    <button type="submit">Submit request</button>
+  </form>
+</section>
+{{end}}
