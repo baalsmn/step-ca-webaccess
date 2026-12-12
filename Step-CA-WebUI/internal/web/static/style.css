@@ -52,3 +52,13 @@ details { margin:1rem 0; } summary { cursor:pointer; color:var(--accent); }
 .ca-cert { margin-bottom:1rem; }
 dl.details.plain { border:0; padding:0; background:none; }
 .downloads { display:flex; gap:.5rem; flex-wrap:wrap; margin:1rem 0 0; }
+.subnav { display:flex; gap:1rem; margin:0 0 1rem; padding-bottom:.5rem; border-bottom:1px solid var(--line); }
+.subnav a { color:var(--accent); text-decoration:none; }
+.inline-form { display:flex; gap:.5rem; align-items:center; }
+.inline-form select { margin:0; width:auto; }
+fieldset { border:1px solid var(--line); border-radius:6px; margin:0 0 1rem; padding:.75rem 1rem; }
+legend { font-weight:600; padding:0 .3rem; }
+.row3 { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:.75rem; }
+.secondary-btn { background:var(--card); color:var(--accent); border:1px solid var(--line); }
+.danger-link { color:var(--bad); }
+.narrow-left { max-width:520px; margin-top:1rem; }

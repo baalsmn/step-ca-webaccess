@@ -34,6 +34,16 @@ A small, fully dockerized HTTPS web interface for an existing
   `step ca bootstrap` command, and offers them as `.crt` (PEM) and `.der`
   downloads plus `chain.pem`: `/ca/root.crt`, `/ca/root.der`,
   `/ca/intermediate.crt`, `/ca/intermediate.der`, `/ca/chain.pem`.
+- **CA settings** (admins only, through step-ca's admin API):
+  - *Provisioners*: list all; add JWK, ACME, OIDC and X5C provisioners; edit
+    X.509 durations (min/default/max), renewal (disable, allow after expiry),
+    force-CN and the X.509 template; remove (typing the name to confirm). The
+    provisioner the UI itself uses cannot be removed.
+  - *CA admins*: list, add, promote/demote super admin, remove.
+  - *Issuance policy*: CA-wide X.509 allow/deny lists (DNS, IP, email, URI,
+    CN) and wildcard names. The CA refuses changes that would lock out its
+    admins.
+  - *Configuration*: read-only view of `ca.json` with secrets redacted.
 - **Roles.** `admin` (approve, reject, revoke, audit log) and `requester`
   (submit requests, follow and renew their own, view the certificate list).
 - **Audit log.** Logins, failures, lockouts, logouts, password changes, user
@@ -90,6 +100,31 @@ instead (see `docker-compose.test.yml` for an example). For `mysql` or
 `postgresql` backends set `STEPCA_DB_TYPE` and `STEPCA_DB_DATASOURCE` to the DSN
 (use a read-only database account) and drop the db mount.
 
+### CA settings (remote management)
+
+The CA settings pages use step-ca's admin API, which is off by default. Turn it
+on with `"enableAdmin": true` in the `authority` section of `ca.json` (for a
+new Docker CA: `DOCKER_STEPCA_INIT_REMOTE_MANAGEMENT=true`) and restart
+step-ca. The first start then moves the provisioners from `ca.json` into the
+database and creates the super admin `step` on the first JWK provisioner.
+
+The UI signs in to the admin API as `STEP_ADMIN_SUBJECT` (default `step`)
+through `STEP_ADMIN_PROVISIONER` (default: `STEP_PROVISIONER`) with that
+provisioner's password. It requests a 24-hour admin certificate and reuses it,
+so you will see one `step` certificate per day in the certificate list.
+
+What step-ca's open-source edition does **not** offer through the admin API
+(it answers "only available in Certificate Manager" or "not supported in
+standalone mode"): ACME EAB keys and per-provisioner / per-ACME-account
+policies. Settings that only exist in `ca.json` (listen address, DNS names,
+database, TLS, CRL, KMS, global claims) are shown read-only; change them on
+the CA host and restart step-ca. Set `WEBUI_DISABLE_CA_SETTINGS=true` to hide
+the settings pages.
+
+Known step-ca 0.30 quirk: right after a super admin is added or promoted, the
+CA may refuse to remove or demote it ("last super admin") until step-ca is
+restarted. The UI says so when it happens.
+
 ### Configuration reference
 
 | Variable | Default | |
@@ -102,6 +137,9 @@ instead (see `docker-compose.test.yml` for an example). For `mysql` or
 | `WEBUI_ADMIN_PASSWORD_FILE` / `WEBUI_ADMIN_PASSWORD_HASH` | – | First account's password (file) or ready-made hash (`webui hash-password`) |
 | `STEP_CA_URL` | `https://step-ca:9000` | |
 | `WEBUI_PUBLIC_CA_URL` | `STEP_CA_URL` | CA URL shown to clients on `/ca` |
+| `STEP_ADMIN_SUBJECT` / `STEP_ADMIN_PROVISIONER` / `STEP_ADMIN_PASSWORD_FILE` | `step` / `STEP_PROVISIONER` / its password | CA admin used by the settings pages |
+| `STEPCA_CONFIG` | `/stepca/ca.json` | `ca.json` shown read-only on the Configuration page |
+| `WEBUI_DISABLE_CA_SETTINGS` | `false` | Hide the CA settings pages |
 | `STEP_ROOT` / `STEP_FINGERPRINT` | – | One is required |
 | `STEP_PROVISIONER` / `STEP_PROVISIONER_PASSWORD_FILE` | – | Required |
 | `STEPCA_DB_TYPE` | `badgerv2` | `badgerv2`, `badger`, `bbolt`, `mysql`, `postgresql` (as `db.type` in `ca.json`) |
@@ -147,7 +185,11 @@ root with the requested validity, a renewal re-issues it and revokes the old
 certificate, an admin revokes the new one, and a request the CA refuses stays
 pending and can be rejected. They also check that the public `/ca` downloads
 are byte-identical to step-ca's own root and intermediate and that the shown
-fingerprint matches `step certificate fingerprint`. `KEEP_STACK=1` leaves the stack running
+fingerprint matches `step certificate fingerprint`. The test CA runs with remote
+management on, and the settings tests create, edit and remove provisioners,
+add, promote and remove a CA admin, set a deny policy and check that step-ca
+then refuses that name, and read the configuration page, each time checking
+the result in step-ca itself. `KEEP_STACK=1` leaves the stack running
 (`https://localhost:18443`, user `admin`, password in `test/fixtures/`).
 
 Offline builds: run `go mod vendor` first; the Dockerfile uses `./vendor` when present.

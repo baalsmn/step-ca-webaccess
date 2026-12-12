@@ -1,0 +1,59 @@
+{{define "content"}}
+<nav class="subnav"><a href="/settings/provisioners">Provisioners</a><a href="/settings/admins">CA admins</a><a href="/settings/policy">Issuance policy</a><a href="/settings/config">Configuration</a></nav>
+{{$csrf := .Session.CSRF}}
+<h1>Issuance policy (X.509, whole CA)</h1>
+<p class="muted">Names the CA may (allow) or must not (deny) put in certificates. With an allow list, everything not listed is refused. The CA rejects a change that would lock out its own admins, so allow the admin subjects (e.g. <code>step</code>) first.</p>
+{{with .Data}}{{$types := .Types}}
+{{with .Policy}}
+<div class="actions">
+  {{range $list := (list "allow" "deny")}}
+  <section class="card">
+    <h2>{{if eq $list "allow"}}Allowed{{else}}Denied{{end}}</h2>
+    {{$nl := $.Data.Policy.X509.Allow}}{{if eq $list "deny"}}{{$nl = $.Data.Policy.X509.Deny}}{{end}}
+    <dl class="details plain">
+      <dt>DNS</dt><dd>{{join $nl.DNSDomains ", "}}</dd>
+      <dt>IP</dt><dd>{{join $nl.IPRanges ", "}}</dd>
+      <dt>Email</dt><dd>{{join $nl.EmailAddresses ", "}}</dd>
+      <dt>URI</dt><dd>{{join $nl.URIDomains ", "}}</dd>
+      <dt>Common name</dt><dd>{{join $nl.CommonNames ", "}}</dd>
+    </dl>
+  </section>
+  {{end}}
+</div>
+<p>Wildcard names (e.g. <code>*.lan</code> in a certificate): <strong>{{if .X509.AllowWildcardNames}}allowed{{else}}not allowed{{end}}</strong></p>
+{{else}}<p class="muted">No policy is set: the CA issues any name its provisioners accept.</p>{{end}}
+
+<div class="actions">
+<section class="card">
+  <h2>Change lists</h2>
+  <form method="post" action="/settings/policy">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <div class="row3">
+      <label>List <select name="list"><option>allow</option><option>deny</option></select></label>
+      <label>Type <select name="kind">{{range $types}}<option>{{.}}</option>{{end}}</select></label>
+    </div>
+    <label>Values (one per line, e.g. <code>*.lan</code>, <code>10.0.0.0/8</code>, <code>@example.com</code>) <textarea name="values" rows="3" required></textarea></label>
+    <button type="submit" name="action" value="add">Add</button>
+    <button type="submit" name="action" value="delete" class="secondary-btn">Remove from list</button>
+  </form>
+</section>
+<section class="card">
+  <h2>Wildcards</h2>
+  <form method="post" action="/settings/policy">
+    <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="action" value="wildcards">
+    <button type="submit" name="allow" value="yes">Allow wildcard names</button>
+    <button type="submit" name="allow" value="no" class="secondary-btn">Disallow</button>
+  </form>
+  {{if .Policy}}
+  <h2 style="margin-top:1.5rem">Remove policy</h2>
+  <form method="post" action="/settings/policy">
+    <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="action" value="remove">
+    <label class="check"><input type="checkbox" name="confirm" value="yes" required> Remove the whole policy</label>
+    <button type="submit" class="danger">Remove policy</button>
+  </form>
+  {{end}}
+</section>
+</div>
+{{with .Policy}}<details><summary>Policy JSON</summary><pre class="pem">{{.JSON}}</pre></details>{{end}}
+{{end}}
+{{end}}

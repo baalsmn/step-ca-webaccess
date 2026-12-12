@@ -139,7 +139,22 @@ func serve() error {
 		PasswordFile: cfg.ProvisionerPasswordFile,
 		StepPath:     filepath.Join(cfg.DataDir, "tls", "step"),
 	}
+	settings := web.SettingsOptions{
+		ProtectedProvisioners: []string{cfg.Provisioner, cfg.AdminProvisioner},
+		AdminSubject:          cfg.AdminSubject,
+		ConfigPath:            cfg.CAConfigPath,
+	}
+	if !cfg.DisableSettings {
+		settings.Admin = &ca.Admin{
+			Client:       caClient,
+			Subject:      cfg.AdminSubject,
+			Provisioner:  cfg.AdminProvisioner,
+			PasswordFile: cfg.AdminPasswordFileCA,
+			Dir:          filepath.Join(cfg.DataDir, "tls", "admin"),
+		}
+	}
 	srv, err := web.New(web.Options{
+		Settings:                settings,
 		Users:                   store,
 		Audit:                   auditLog,
 		Requests:                reqStore,

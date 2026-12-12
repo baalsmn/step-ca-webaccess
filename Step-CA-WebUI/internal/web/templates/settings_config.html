@@ -1,0 +1,11 @@
+{{define "content"}}
+<nav class="subnav"><a href="/settings/provisioners">Provisioners</a><a href="/settings/admins">CA admins</a><a href="/settings/policy">Issuance policy</a><a href="/settings/config">Configuration</a></nav>
+<h1>CA configuration</h1>
+<p class="muted">Read only. These settings live in <code>ca.json</code>; change them on the CA host and restart step-ca. Secrets are redacted.</p>
+{{with .Data}}
+{{if .Summary}}
+<dl class="details">{{range .Summary}}<dt>{{index . 0}}</dt><dd>{{index . 1}}</dd>{{end}}</dl>
+{{end}}
+{{if .JSON}}<h2 style="margin-top:1rem">{{.Path}}</h2><pre class="pem">{{.JSON}}</pre>{{end}}
+{{end}}
+{{end}}

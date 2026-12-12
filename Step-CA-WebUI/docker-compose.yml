@@ -24,11 +24,18 @@ services:
       STEP_PROVISIONER_PASSWORD_FILE: /run/secrets/step_provisioner_password
       STEPCA_DB_TYPE: ${STEPCA_DB_TYPE:-badgerv2}
       STEPCA_DB_DATASOURCE: /stepca/db
+      STEPCA_CONFIG: /stepca/ca.json
+      # CA admin used by the CA settings pages (defaults: subject "step",
+      # STEP_PROVISIONER and its password).
+      STEP_ADMIN_SUBJECT: ${STEP_ADMIN_SUBJECT:-step}
+      STEP_ADMIN_PROVISIONER: ${STEP_ADMIN_PROVISIONER:-}
     volumes:
       - webui-data:/data
       # Read-only views of the step-ca installation ($STEPPATH on the host).
       - ${STEPPATH_HOST:?set STEPPATH_HOST in .env}/db:/stepca/db:ro
       - ${STEPPATH_HOST}/certs/root_ca.crt:/stepca/root_ca.crt:ro
+      # Shown read-only (secrets redacted) on CA settings > Configuration.
+      - ${STEPPATH_HOST}/config/ca.json:/stepca/ca.json:ro
     secrets:
       - webui_admin_password
       - step_provisioner_password

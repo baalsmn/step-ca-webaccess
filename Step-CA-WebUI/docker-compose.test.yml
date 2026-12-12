@@ -11,6 +11,7 @@ services:
       DOCKER_STEPCA_INIT_DNS_NAMES: "step-ca,localhost"
       DOCKER_STEPCA_INIT_PROVISIONER_NAME: admin
       DOCKER_STEPCA_INIT_PASSWORD_FILE: /run/secrets/ca_password
+      DOCKER_STEPCA_INIT_REMOTE_MANAGEMENT: "true"
     secrets:
       - ca_password
     volumes:
@@ -42,6 +43,7 @@ services:
       STEP_PROVISIONER_PASSWORD_FILE: /run/secrets/ca_password
       STEPCA_DB_TYPE: badgerv2
       STEPCA_DB_DATASOURCE: /stepca/db
+      STEPCA_CONFIG: /stepca/config/ca.json
     secrets:
       - webui_admin_password
       - ca_password

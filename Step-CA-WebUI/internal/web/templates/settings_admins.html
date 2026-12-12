@@ -1,0 +1,44 @@
+{{define "content"}}
+<nav class="subnav"><a href="/settings/provisioners">Provisioners</a><a href="/settings/admins">CA admins</a><a href="/settings/policy">Issuance policy</a><a href="/settings/config">Configuration</a></nav>
+{{$csrf := .Session.CSRF}}
+{{with .Data}}{{$self := .Self}}
+<h1>CA admins</h1>
+<p class="muted">Administrators of step-ca itself (who may manage provisioners, admins and policies through the admin API). Separate from web UI accounts.</p>
+<table>
+  <thead><tr><th>Subject</th><th>Provisioner</th><th>Type</th><th></th></tr></thead>
+  <tbody>
+  {{range .Admins}}
+    <tr>
+      <td>{{.Subject}}{{if eq .Subject $self}} <span class="badge pending">used by UI</span>{{end}}</td>
+      <td>{{.Provisioner}} <span class="muted">{{.ProvisionerType}}</span></td>
+      <td>{{if .Super}}Super admin{{else}}Admin{{end}}</td>
+      <td>{{if ne .Subject $self}}
+        <form method="post" action="/settings/admins" class="inline">
+          <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="subject" value="{{.Subject}}"><input type="hidden" name="provisioner" value="{{.Provisioner}}">
+          <input type="hidden" name="action" value="update">{{if not .Super}}<input type="hidden" name="super" value="yes">{{end}}
+          <button type="submit" class="link">{{if .Super}}Make admin{{else}}Make super admin{{end}}</button>
+        </form> ·
+        <form method="post" action="/settings/admins" class="inline">
+          <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="subject" value="{{.Subject}}"><input type="hidden" name="provisioner" value="{{.Provisioner}}">
+          <input type="hidden" name="action" value="remove">
+          <button type="submit" class="link danger-link">Remove</button>
+        </form>{{end}}
+      </td>
+    </tr>
+  {{else}}
+    <tr><td colspan="4" class="muted">No admins listed.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+<section class="card narrow-left">
+  <h2>Add admin</h2>
+  <form method="post" action="/settings/admins">
+    <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="action" value="add">
+    <label>Subject (the name or email in the admin's certificate or token) <input name="subject" required></label>
+    <label>Provisioner <select name="provisioner">{{range .Provisioners}}<option>{{.Name}}</option>{{end}}</select></label>
+    <label class="check"><input type="checkbox" name="super" value="yes"> Super admin (can also manage admins)</label>
+    <button type="submit">Add admin</button>
+  </form>
+</section>
+{{end}}
+{{end}}

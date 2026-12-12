@@ -1,0 +1,27 @@
+{{define "content"}}
+<nav class="subnav"><a href="/settings/provisioners">Provisioners</a><a href="/settings/admins">CA admins</a><a href="/settings/policy">Issuance policy</a><a href="/settings/config">Configuration</a></nav>
+<div class="heading">
+  <h1>Provisioners</h1>
+  <form method="get" action="/settings/provisioners/new" class="inline-form">
+    <select name="type" aria-label="Type">{{range (list "JWK" "ACME" "OIDC" "X5C")}}<option>{{.}}</option>{{end}}</select>
+    <button type="submit">Add provisioner</button>
+  </form>
+</div>
+<table>
+  <thead><tr><th>Name</th><th>Type</th><th>X.509 duration (min / default / max)</th><th>Renewal</th><th></th></tr></thead>
+  <tbody>
+  {{$prot := .Data.Protected}}
+  {{range .Data.Provisioners}}
+    <tr>
+      <td><a href="/settings/provisioners/{{.Name}}">{{.Name}}</a>{{if index $prot .Name}} <span class="badge pending" title="Used by the web UI">in use by UI</span>{{end}}</td>
+      <td>{{.Type}}</td>
+      <td>{{with .Claims}}{{or .MinTLSDur "default"}} / {{or .DefaultTLSDur "default"}} / {{or .MaxTLSDur "default"}}{{else}}CA defaults{{end}}</td>
+      <td>{{with .Claims}}{{if .DisableRenewal}}disabled{{else if .AllowRenewalAfterExpiry}}allowed, also after expiry{{else}}allowed{{end}}{{else}}allowed{{end}}</td>
+      <td><a href="/settings/provisioners/{{.Name}}">Edit</a></td>
+    </tr>
+  {{else}}
+    <tr><td colspan="5" class="muted">No provisioners.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}

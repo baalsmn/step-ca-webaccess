@@ -1,0 +1,75 @@
+{{define "content"}}
+<nav class="subnav"><a href="/settings/provisioners">Provisioners</a><a href="/settings/admins">CA admins</a><a href="/settings/policy">Issuance policy</a><a href="/settings/config">Configuration</a></nav>
+{{$csrf := .Session.CSRF}}
+{{with .Data}}{{$d := .}}
+<h1>{{if .Prov}}Provisioner {{.Prov.Name}} <span class="muted">({{.Type}})</span>{{else}}New {{.Type}} provisioner{{end}}</h1>
+<section class="card wide">
+<form method="post" action="{{if .Prov}}/settings/provisioners/{{.Prov.Name}}{{else}}/settings/provisioners{{end}}">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <input type="hidden" name="type" value="{{.Type}}">
+  {{if not .Prov}}<label>Name <input name="name" value="{{.Spec.Name}}" required pattern="[A-Za-z0-9@._+-]{1,128}"></label>{{end}}
+
+  {{if eq .Type "JWK"}}{{if not .Prov}}
+  <label>Password for the new provisioner key (at least 12 characters; not stored by the web UI)
+    <input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
+  {{end}}{{end}}
+
+  {{if eq .Type "ACME"}}
+  <fieldset><legend>Challenges</legend>
+    {{range .Challenges}}<label class="check"><input type="checkbox" name="challenge" value="{{.}}"{{if index $d.Chosen .}} checked{{end}}> {{.}}</label>{{end}}
+  </fieldset>
+  {{end}}
+
+  {{if eq .Type "OIDC"}}
+  <label>Client ID <input name="client_id" value="{{.Spec.ClientID}}"{{if not .Prov}} required{{end}}></label>
+  <label>Client secret {{if .Prov}}(leave empty to keep){{end}} <input name="client_secret" type="password" autocomplete="off"></label>
+  <label>Configuration endpoint <input name="configuration_endpoint" value="{{.Spec.ConfigEndpoint}}" placeholder="https://idp.example.com/.well-known/openid-configuration"{{if not .Prov}} required{{end}}></label>
+  {{if .Prov}}<p class="muted">Domains, admins and groups below are added to the existing lists.</p>{{end}}
+  <label>Allowed email domains (one per line) <textarea name="domains" rows="2">{{if not .Prov}}{{join .Spec.Domains "\n"}}{{end}}</textarea></label>
+  <label>Admin emails (one per line) <textarea name="oidc_admins" rows="2"></textarea></label>
+  <label>Groups (one per line) <textarea name="groups" rows="2"></textarea></label>
+  {{if .Prov}}<p class="muted">Current: domains {{join .Spec.Domains ", "}}; admins {{join .Spec.OIDCAdmins ", "}}; groups {{join .Spec.Groups ", "}}</p>{{end}}
+  {{end}}
+
+  {{if eq .Type "X5C"}}
+  <label>Trusted root certificate(s) (PEM){{if .Prov}} (leave empty to keep){{end}} <textarea name="x5c_roots" rows="6"></textarea></label>
+  {{end}}
+
+  <fieldset><legend>X.509 certificate duration</legend>
+    <div class="row3">
+      <label>Minimum <input name="x509_min" value="{{.Spec.X509Min}}" placeholder="e.g. 5m"></label>
+      <label>Default <input name="x509_default" value="{{.Spec.X509Default}}" placeholder="e.g. 24h"></label>
+      <label>Maximum <input name="x509_max" value="{{.Spec.X509Max}}" placeholder="e.g. 720h"></label>
+    </div>
+    <p class="muted">Empty means the CA's global default.{{if .Prov}} Values cannot be cleared from here once set.{{end}}</p>
+  </fieldset>
+  <fieldset><legend>Options</legend>
+    <label class="check"><input type="checkbox" name="disable_renewal" value="yes"{{if isTrue .Spec.DisableRenewal}} checked{{end}}> Disable renewal</label>
+    <label class="check"><input type="checkbox" name="allow_renewal_after_expiry" value="yes"{{if isTrue .Spec.AllowRenewalAfterExpiry}} checked{{end}}> Allow renewal after expiry</label>
+    <label class="check"><input type="checkbox" name="force_cn" value="yes"{{if isTrue .Spec.ForceCN}} checked{{end}}> Force a common name (set CN from the first SAN)</label>
+  </fieldset>
+  <label>X.509 template (optional JSON template){{if .Prov}}; leave unchanged to keep{{end}}
+    <textarea name="x509_template" rows="6" placeholder='{"subject": {{"{{"}} toJson .Subject {{"}}"}}, "sans": {{"{{"}} toJson .SANs {{"}}"}}}'>{{.Spec.X509Template}}</textarea></label>
+  <button type="submit">{{if .Prov}}Save changes{{else}}Create provisioner{{end}}</button>
+</form>
+</section>
+
+{{if .Prov}}
+<div class="actions">
+<section class="card danger">
+  <h2>Remove</h2>
+  {{if .Protected}}<p class="muted">The web UI uses this provisioner to issue its own certificate and to sign in to the CA, so it cannot be removed here.</p>
+  {{else}}
+  <form method="post" action="/settings/provisioners/{{.Prov.Name}}/remove">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <label>Type <code>{{.Prov.Name}}</code> to confirm <input name="confirm" required autocomplete="off"></label>
+    <button type="submit" class="danger">Remove provisioner</button>
+  </form>
+  {{end}}
+</section>
+</div>
+<details><summary>Full configuration (secrets redacted)</summary><pre class="pem">{{.Prov.JSON}}</pre></details>
+{{end}}
+<p><a href="/settings/provisioners">← All provisioners</a></p>
+{{end}}
+{{end}}

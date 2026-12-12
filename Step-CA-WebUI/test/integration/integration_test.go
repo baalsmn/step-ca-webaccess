@@ -47,6 +47,14 @@ func compose(t *testing.T, args ...string) string {
 	return string(out)
 }
 
+// composeErr runs docker compose and returns the error instead of failing.
+func composeErr(args ...string) (string, error) {
+	cmd := exec.Command("docker", append([]string{"compose", "-f", composeFile}, args...)...)
+	cmd.Dir = composeDir
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
 // caPool fetches the test CA's root certificate from the step-ca container.
 func caPool(t *testing.T) *x509.CertPool {
 	t.Helper()

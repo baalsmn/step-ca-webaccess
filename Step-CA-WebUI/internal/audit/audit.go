@@ -31,12 +31,20 @@ const (
 	RequestError   = "request.issue_failed"
 	RequestDenied  = "request.denied"
 	AccessDenied   = "access.denied"
-	CertDownload   = "cert.download"
-	TLSIssue       = "tls.issue"
-	TLSRenew       = "tls.renew"
-	TLSError       = "tls.error"
-	CSRFReject     = "request.csrf_rejected"
-	ServerStart    = "server.start"
+
+	CAProvisionerAdd    = "ca.provisioner.add"
+	CAProvisionerUpdate = "ca.provisioner.update"
+	CAProvisionerRemove = "ca.provisioner.remove"
+	CAAdminAdd          = "ca.admin.add"
+	CAAdminUpdate       = "ca.admin.update"
+	CAAdminRemove       = "ca.admin.remove"
+	CAPolicyChange      = "ca.policy.change"
+	CertDownload        = "cert.download"
+	TLSIssue            = "tls.issue"
+	TLSRenew            = "tls.renew"
+	TLSError            = "tls.error"
+	CSRFReject          = "request.csrf_rejected"
+	ServerStart         = "server.start"
 )
 
 // Entry is one audit record.
