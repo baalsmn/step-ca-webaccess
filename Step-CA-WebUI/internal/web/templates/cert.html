@@ -1,0 +1,23 @@
+{{define "content"}}
+{{with .Data}}
+<div class="heading">
+  <h1>{{if .CommonName}}{{.CommonName}}{{else}}(no CN){{end}}</h1>
+  <a class="button" href="/certs/{{.Serial}}/pem">Download PEM</a>
+</div>
+<dl class="details">
+  <dt>Status</dt><dd><span class="badge {{.Status}}">{{.Status}}</span>{{if .RevokedReason}} ({{.RevokedReason}}){{end}}</dd>
+  {{if not .RevokedAt.IsZero}}<dt>Revoked at</dt><dd>{{fmtTime .RevokedAt}}</dd>{{end}}
+  <dt>Subject</dt><dd>{{.Subject}}</dd>
+  <dt>SANs</dt><dd>{{join .SANs ", "}}</dd>
+  <dt>Issuer</dt><dd>{{.Issuer}}</dd>
+  <dt>Serial (decimal)</dt><dd><code>{{.Serial}}</code></dd>
+  <dt>Serial (hex)</dt><dd><code>{{.SerialHex}}</code></dd>
+  <dt>Valid from</dt><dd>{{fmtTime .NotBefore}}</dd>
+  <dt>Valid until</dt><dd>{{fmtTime .NotAfter}}{{if eq .Status "valid"}} ({{.TimeLeft}}){{end}}</dd>
+  <dt>Key</dt><dd>{{.KeyAlgorithm}}</dd>
+  <dt>Provisioner</dt><dd>{{.Provisioner}}{{if .ProvisionerType}} ({{.ProvisionerType}}){{end}}</dd>
+</dl>
+<pre class="pem">{{printf "%s" .PEM}}</pre>
+<p><a href="/certs">← All certificates</a></p>
+{{end}}
+{{end}}

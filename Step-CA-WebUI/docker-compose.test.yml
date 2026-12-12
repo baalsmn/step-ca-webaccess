@@ -1,0 +1,65 @@
+# Self-contained stack used by the integration tests and as a demo:
+# a fresh step-ca container plus the web UI wired to it.
+#   scripts/integration-test.sh
+name: step-ca-webui-test
+
+services:
+  step-ca:
+    image: ${STEP_CA_IMAGE:-smallstep/step-ca:0.30.2}
+    environment:
+      DOCKER_STEPCA_INIT_NAME: "WebUI Test CA"
+      DOCKER_STEPCA_INIT_DNS_NAMES: "step-ca,localhost"
+      DOCKER_STEPCA_INIT_PROVISIONER_NAME: admin
+      DOCKER_STEPCA_INIT_PASSWORD_FILE: /run/secrets/ca_password
+    secrets:
+      - ca_password
+    volumes:
+      - stepca:/home/step
+    healthcheck:
+      test: ["CMD", "step", "ca", "health", "--ca-url", "https://localhost:9000", "--root", "/home/step/certs/root_ca.crt"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  webui:
+    build: .
+    image: step-ca-webui:test
+    depends_on:
+      step-ca:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${WEBUI_PORT:-18443}:${WEBUI_PORT:-18443}"
+    environment:
+      WEBUI_PORT: ${WEBUI_PORT:-18443}
+      WEBUI_TLS_CN: localhost
+      WEBUI_TLS_SANS: "127.0.0.1,webui"
+      WEBUI_ADMIN_USER: admin
+      WEBUI_ADMIN_PASSWORD_FILE: /run/secrets/webui_admin_password
+      WEBUI_CERT_CACHE_TTL: 1s
+      STEP_CA_URL: https://step-ca:9000
+      STEP_ROOT: /stepca/certs/root_ca.crt
+      STEP_PROVISIONER: admin
+      STEP_PROVISIONER_PASSWORD_FILE: /run/secrets/ca_password
+      STEPCA_DB_TYPE: badgerv2
+      STEPCA_DB_DATASOURCE: /stepca/db
+    secrets:
+      - webui_admin_password
+      - ca_password
+    volumes:
+      - webui-data:/data
+      - stepca:/stepca:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+secrets:
+  ca_password:
+    file: ./test/fixtures/ca_password
+  webui_admin_password:
+    file: ./test/fixtures/webui_admin_password
+
+volumes:
+  stepca:
+  webui-data:
