@@ -1,0 +1,35 @@
+{{define "content"}}
+{{with .Data}}
+<div class="heading">
+  <h1>Issued certificates</h1>
+  <a class="button secondary" href="/certs?refresh=1">Refresh</a>
+</div>
+<p class="muted">{{.Total}} total · {{index .Counts "valid"}} valid · {{index .Counts "expired"}} expired · {{index .Counts "revoked"}} revoked · read {{fmtTime .LoadedAt}}</p>
+{{if .LoadError}}<div class="alert error">{{.LoadError}}</div>{{end}}
+<form method="get" action="/certs" class="filters">
+  <input name="q" value="{{.Query}}" placeholder="Search name, SAN, serial, provisioner" aria-label="Search">
+  <select name="status" aria-label="Status">
+    {{$st := .Status}}
+    {{range $v := (list "all" "valid" "expired" "revoked")}}<option value="{{$v}}"{{if eq $v $st}} selected{{end}}>{{$v}}</option>{{end}}
+  </select>
+  <button type="submit">Filter</button>
+</form>
+<table>
+  <thead><tr><th>Common name</th><th>SANs</th><th>Provisioner</th><th>Issued</th><th>Expires</th><th>Status</th></tr></thead>
+  <tbody>
+  {{range .Certs}}
+    <tr>
+      <td><a href="/certs/{{.Serial}}">{{if .CommonName}}{{.CommonName}}{{else}}(no CN){{end}}</a></td>
+      <td>{{join .SANs ", "}}</td>
+      <td>{{.Provisioner}}</td>
+      <td>{{fmtTime .NotBefore}}</td>
+      <td>{{fmtTime .NotAfter}}</td>
+      <td><span class="badge {{.Status}}">{{.Status}}</span></td>
+    </tr>
+  {{else}}
+    <tr><td colspan="6" class="muted">No certificates match.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}
+{{end}}

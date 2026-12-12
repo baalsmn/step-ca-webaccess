@@ -1,0 +1,50 @@
+# Step-CA Web UI for an existing step-ca installation.
+# Copy .env.example to .env, adjust it, put the secrets in ./secrets/, then:
+#   docker compose up -d --build
+name: step-ca-webui
+
+services:
+  webui:
+    build: .
+    image: step-ca-webui:local
+    restart: unless-stopped
+    user: "${WEBUI_UID:-1000}:${WEBUI_GID:-1000}"
+    ports:
+      - "${WEBUI_BIND:-0.0.0.0}:${WEBUI_PORT:-8443}:${WEBUI_PORT:-8443}"
+    environment:
+      WEBUI_PORT: ${WEBUI_PORT:-8443}
+      WEBUI_TLS_CN: ${WEBUI_TLS_CN:-localhost}
+      WEBUI_TLS_SANS: ${WEBUI_TLS_SANS:-}
+      WEBUI_ADMIN_USER: ${WEBUI_ADMIN_USER:-admin}
+      WEBUI_ADMIN_PASSWORD_FILE: /run/secrets/webui_admin_password
+      STEP_CA_URL: ${STEP_CA_URL:?set STEP_CA_URL in .env}
+      STEP_ROOT: /stepca/root_ca.crt
+      STEP_PROVISIONER: ${STEP_PROVISIONER:?set STEP_PROVISIONER in .env}
+      STEP_PROVISIONER_PASSWORD_FILE: /run/secrets/step_provisioner_password
+      STEPCA_DB_TYPE: ${STEPCA_DB_TYPE:-badgerv2}
+      STEPCA_DB_DATASOURCE: /stepca/db
+    volumes:
+      - webui-data:/data
+      # Read-only views of the step-ca installation ($STEPPATH on the host).
+      - ${STEPPATH_HOST:?set STEPPATH_HOST in .env}/db:/stepca/db:ro
+      - ${STEPPATH_HOST}/certs/root_ca.crt:/stepca/root_ca.crt:ro
+    secrets:
+      - webui_admin_password
+      - step_provisioner_password
+    # Needed when STEP_CA_URL points at the Docker host (e.g. https://host.docker.internal:9000).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+secrets:
+  webui_admin_password:
+    file: ./secrets/webui_admin_password
+  step_provisioner_password:
+    file: ./secrets/step_provisioner_password
+
+volumes:
+  webui-data:

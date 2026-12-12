@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · Step-CA Web UI</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/certs">Step-CA Web UI</a>
+  {{if .Session}}
+  <nav>
+    <a href="/certs">Certificates</a>
+    <a href="/audit">Audit log</a>
+    <a href="/account">{{.Session.User}}</a>
+    <form method="post" action="/logout" class="inline">
+      <input type="hidden" name="csrf" value="{{.Session.CSRF}}">
+      <button type="submit" class="link">Sign out</button>
+    </form>
+  </nav>
+  {{end}}
+</header>
+<main>
+{{if .Error}}<div class="alert error" role="alert">{{.Error}}</div>{{end}}
+{{if .Notice}}<div class="alert notice" role="status">{{.Notice}}</div>{{end}}
+{{template "content" .}}
+</main>
+<footer>
+  CA: <code>{{.CA.URL}}</code>{{if .WebCert}} · This page: {{.WebCert}}{{end}}
+</footer>
+</body>
+</html>
