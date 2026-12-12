@@ -29,6 +29,11 @@ A small, fully dockerized HTTPS web interface for an existing
 - **Revocation.** Administrators can revoke any certificate in the CA's
   database, with an RFC 5280 reason code and note, after an explicit
   confirmation.
+- **Public CA certificates.** `/ca` (no sign-in) shows the root and
+  intermediate certificates with SHA-256 fingerprints and a ready-made
+  `step ca bootstrap` command, and offers them as `.crt` (PEM) and `.der`
+  downloads plus `chain.pem`: `/ca/root.crt`, `/ca/root.der`,
+  `/ca/intermediate.crt`, `/ca/intermediate.der`, `/ca/chain.pem`.
 - **Roles.** `admin` (approve, reject, revoke, audit log) and `requester`
   (submit requests, follow and renew their own, view the certificate list).
 - **Audit log.** Logins, failures, lockouts, logouts, password changes, user
@@ -96,6 +101,7 @@ instead (see `docker-compose.test.yml` for an example). For `mysql` or
 | `WEBUI_ADMIN_USER` | `admin` | First account's name |
 | `WEBUI_ADMIN_PASSWORD_FILE` / `WEBUI_ADMIN_PASSWORD_HASH` | – | First account's password (file) or ready-made hash (`webui hash-password`) |
 | `STEP_CA_URL` | `https://step-ca:9000` | |
+| `WEBUI_PUBLIC_CA_URL` | `STEP_CA_URL` | CA URL shown to clients on `/ca` |
 | `STEP_ROOT` / `STEP_FINGERPRINT` | – | One is required |
 | `STEP_PROVISIONER` / `STEP_PROVISIONER_PASSWORD_FILE` | – | Required |
 | `STEPCA_DB_TYPE` | `badgerv2` | `badgerv2`, `badger`, `bbolt`, `mysql`, `postgresql` (as `db.type` in `ca.json`) |
@@ -139,7 +145,9 @@ the audit log, and the full request workflow: a requester submits a CSR, cannot
 approve it, an admin approves it, the downloaded chain verifies against the CA
 root with the requested validity, a renewal re-issues it and revokes the old
 certificate, an admin revokes the new one, and a request the CA refuses stays
-pending and can be rejected. `KEEP_STACK=1` leaves the stack running
+pending and can be rejected. They also check that the public `/ca` downloads
+are byte-identical to step-ca's own root and intermediate and that the shown
+fingerprint matches `step certificate fingerprint`. `KEEP_STACK=1` leaves the stack running
 (`https://localhost:18443`, user `admin`, password in `test/fixtures/`).
 
 Offline builds: run `go mod vendor` first; the Dockerfile uses `./vendor` when present.

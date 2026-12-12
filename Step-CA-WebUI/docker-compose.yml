@@ -18,6 +18,7 @@ services:
       WEBUI_ADMIN_USER: ${WEBUI_ADMIN_USER:-admin}
       WEBUI_ADMIN_PASSWORD_FILE: /run/secrets/webui_admin_password
       STEP_CA_URL: ${STEP_CA_URL:?set STEP_CA_URL in .env}
+      WEBUI_PUBLIC_CA_URL: ${WEBUI_PUBLIC_CA_URL:-}
       STEP_ROOT: /stepca/root_ca.crt
       STEP_PROVISIONER: ${STEP_PROVISIONER:?set STEP_PROVISIONER in .env}
       STEP_PROVISIONER_PASSWORD_FILE: /run/secrets/step_provisioner_password

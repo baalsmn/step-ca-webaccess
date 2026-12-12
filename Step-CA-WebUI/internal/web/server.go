@@ -54,12 +54,15 @@ type Options struct {
 	CA                      CAWriter
 	RequireSeparateApprover bool
 	MaxValidity             time.Duration
-	Info                    CAInfo
-	SessionIdle             time.Duration
-	SessionMax              time.Duration
-	MaxFailures             int
-	Window                  time.Duration
-	Lockout                 time.Duration
+	// CACerts returns the CA root and intermediate certificates, published
+	// without login on /ca.
+	CACerts     func() (root *x509.Certificate, intermediates []*x509.Certificate, err error)
+	Info        CAInfo
+	SessionIdle time.Duration
+	SessionMax  time.Duration
+	MaxFailures int
+	Window      time.Duration
+	Lockout     time.Duration
 }
 
 // Server is the HTTP handler.
@@ -91,7 +94,7 @@ func New(opt Options) (*Server, error) {
 		"list":    func(v ...string) []string { return v },
 		"reasons": func() any { return ca.ReasonCodes },
 	}
-	for _, page := range []string{"login", "certs", "cert", "account", "audit", "error", "requests", "request", "request_new"} {
+	for _, page := range []string{"login", "certs", "cert", "account", "audit", "error", "ca", "requests", "request", "request_new"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/"+page+".html")
 		if err != nil {
 			return nil, err
@@ -102,6 +105,8 @@ func New(opt Options) (*Server, error) {
 	s.mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.FS(static))))
 	s.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok\n")) })
 	s.mux.HandleFunc("GET /login", s.loginPage)
+	s.mux.HandleFunc("GET /ca", s.caPage)
+	s.mux.HandleFunc("GET /ca/{file}", s.caDownload)
 	s.mux.HandleFunc("POST /login", s.loginSubmit)
 	s.mux.HandleFunc("POST /logout", s.auth(s.logout))
 	s.mux.HandleFunc("GET /{$}", s.auth(func(w http.ResponseWriter, r *http.Request, _ *Session) {

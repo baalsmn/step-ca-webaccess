@@ -14,6 +14,8 @@ import (
 	"bufio"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"log"
@@ -145,7 +147,22 @@ func serve() error {
 		RequireSeparateApprover: cfg.RequireSeparateApprover,
 		MaxValidity:             cfg.MaxValidity,
 		Certs:                   certs.NewCache(reader, cfg.CacheTTL),
-		Info: web.CAInfo{URL: cfg.CAURL, WebUICert: func() string {
+		CACerts: func() (*x509.Certificate, []*x509.Certificate, error) {
+			b, err := os.ReadFile(tm.RootPath())
+			if err != nil {
+				return nil, nil, err
+			}
+			block, _ := pem.Decode(b)
+			if block == nil {
+				return nil, nil, fmt.Errorf("%s: no PEM certificate", tm.RootPath())
+			}
+			root, err := x509.ParseCertificate(block.Bytes)
+			if err != nil {
+				return nil, nil, err
+			}
+			return root, tm.Intermediates(), nil
+		},
+		Info: web.CAInfo{URL: cfg.PublicCAURL, WebUICert: func() string {
 			if l := tm.Leaf(); l != nil {
 				return fmt.Sprintf("certificate %s issued by %s, valid until %s",
 					l.Subject.CommonName, l.Issuer.CommonName, l.NotAfter.UTC().Format("2006-01-02 15:04 UTC"))

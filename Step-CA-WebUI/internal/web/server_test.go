@@ -48,7 +48,7 @@ func newEnv(t *testing.T) *env {
 	fca := newFakeCA(t)
 	srv, err := New(Options{Users: store, Audit: al, Certs: certs.NewCache(fakeReader{}, time.Second),
 		Requests: reqs, CA: fca, RequireSeparateApprover: separateApprover, MaxValidity: 8760 * time.Hour,
-		Info: CAInfo{URL: "https://ca"}, SessionIdle: time.Hour, SessionMax: time.Hour,
+		CACerts: fca.certs, Info: CAInfo{URL: "https://ca"}, SessionIdle: time.Hour, SessionMax: time.Hour,
 		MaxFailures: 3, Window: time.Minute, Lockout: time.Minute})
 	if err != nil {
 		t.Fatal(err)

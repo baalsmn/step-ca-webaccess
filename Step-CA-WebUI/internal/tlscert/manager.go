@@ -75,6 +75,23 @@ func (m *Manager) Leaf() *x509.Certificate {
 	return m.leaf
 }
 
+// Intermediates returns the CA certificates that step-ca sent along with the
+// web UI's certificate (the intermediate CA chain).
+func (m *Manager) Intermediates() []*x509.Certificate {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if m.cert == nil {
+		return nil
+	}
+	var out []*x509.Certificate
+	for _, der := range m.cert.Certificate[1:] {
+		if c, err := x509.ParseCertificate(der); err == nil {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // GetCertificate implements tls.Config.GetCertificate.
 func (m *Manager) GetCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 	m.mu.RLock()
