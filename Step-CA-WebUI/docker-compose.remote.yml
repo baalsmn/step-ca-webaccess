@@ -1,0 +1,62 @@
+# Step-CA Web UI for a step-ca that runs on another machine (or anywhere the
+# UI cannot mount its files) and keeps its data in MySQL or PostgreSQL.
+# Nothing from the CA host is mounted: the root certificate is downloaded and
+# checked against STEP_FINGERPRINT, and certificates are read from the CA's
+# SQL database with a read-only account.
+#   docker compose -f docker-compose.remote.yml up -d --build
+# See docs/CONFIGURATION.md.
+name: step-ca-webui
+
+services:
+  webui:
+    build: .
+    image: step-ca-webui:local
+    restart: unless-stopped
+    ports:
+      - "${WEBUI_BIND:-0.0.0.0}:${WEBUI_PORT:-8443}:${WEBUI_PORT:-8443}"
+    environment:
+      WEBUI_PORT: ${WEBUI_PORT:-8443}
+      WEBUI_TLS_CN: ${WEBUI_TLS_CN:-localhost}
+      WEBUI_TLS_SANS: ${WEBUI_TLS_SANS:-}
+      WEBUI_TLS_NOT_AFTER: ${WEBUI_TLS_NOT_AFTER:-}
+      WEBUI_ADMIN_USER: ${WEBUI_ADMIN_USER:-admin}
+      WEBUI_ADMIN_PASSWORD_FILE: /run/secrets/webui_admin_password
+      STEP_CA_URL: ${STEP_CA_URL:?set STEP_CA_URL in .env}
+      WEBUI_PUBLIC_CA_URL: ${WEBUI_PUBLIC_CA_URL:-}
+      STEP_FINGERPRINT: ${STEP_FINGERPRINT:?set STEP_FINGERPRINT in .env}
+      STEP_PROVISIONER: ${STEP_PROVISIONER:?set STEP_PROVISIONER in .env}
+      STEP_PROVISIONER_PASSWORD_FILE: /run/secrets/step_provisioner_password
+      STEPCA_DB_TYPE: ${STEPCA_DB_TYPE:?set STEPCA_DB_TYPE (mysql or postgresql) in .env}
+      STEPCA_DB_DATASOURCE: ${STEPCA_DB_DATASOURCE:?set STEPCA_DB_DATASOURCE (read-only DSN) in .env}
+      STEPCA_DB_NAME: ${STEPCA_DB_NAME:-}
+      STEP_ADMIN_SUBJECT: ${STEP_ADMIN_SUBJECT:-step}
+      STEP_ADMIN_PROVISIONER: ${STEP_ADMIN_PROVISIONER:-}
+      STEP_ADMIN_PASSWORD_FILE: /run/secrets/step_admin_password
+      WEBUI_DISABLE_CA_SETTINGS: ${WEBUI_DISABLE_CA_SETTINGS:-}
+      WEBUI_REQUIRE_SEPARATE_APPROVER: ${WEBUI_REQUIRE_SEPARATE_APPROVER:-}
+      WEBUI_MAX_CERT_VALIDITY: ${WEBUI_MAX_CERT_VALIDITY:-}
+      WEBUI_CERT_CACHE_TTL: ${WEBUI_CERT_CACHE_TTL:-}
+      WEBUI_SESSION_IDLE: ${WEBUI_SESSION_IDLE:-}
+      WEBUI_SESSION_MAX: ${WEBUI_SESSION_MAX:-}
+    volumes:
+      - webui-data:/data
+    secrets:
+      - webui_admin_password
+      - step_provisioner_password
+      - step_admin_password
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+secrets:
+  webui_admin_password:
+    file: ${WEBUI_ADMIN_PASSWORD_SECRET:-./secrets/webui_admin_password}
+  step_provisioner_password:
+    file: ${STEP_PROVISIONER_PASSWORD_SECRET:-./secrets/step_provisioner_password}
+  step_admin_password:
+    file: ${STEP_ADMIN_PASSWORD_SECRET:-${STEP_PROVISIONER_PASSWORD_SECRET:-./secrets/step_provisioner_password}}
+
+volumes:
+  webui-data:

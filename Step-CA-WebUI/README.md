@@ -54,7 +54,19 @@ A small, fully dockerized HTTPS web interface for an existing
 
 ## Quick start (existing step-ca)
 
-1. Create a dedicated JWK provisioner for the UI's certificate (recommended):
+**Full setup guide: [docs/CONFIGURATION.md](docs/CONFIGURATION.md)**: what
+your CA must provide, deployments for a CA on the same host, in Docker or on
+another machine (SQL database), every environment variable and volume, and
+troubleshooting.
+
+In short, the UI needs from your step-ca: a URL the container can reach under
+one of the CA's `dnsNames`; the root certificate or its fingerprint; a JWK
+provisioner and its password (for the UI's own certificate, signing and
+revoking); read access to the CA database (Badger/BBolt directory mounted
+read-only, or a read-only MySQL/PostgreSQL account); and, only for the CA
+settings pages, `"enableAdmin": true` plus a CA admin.
+
+1. Create a dedicated JWK provisioner for the UI (recommended):
 
    ```sh
    step ca provisioner add webui --type JWK --create
@@ -64,92 +76,40 @@ A small, fully dockerized HTTPS web interface for an existing
 
    ```sh
    cd Step-CA-WebUI
-   cp .env.example .env            # edit: port, names, CA URL, STEPPATH_HOST …
+   cp .env.example .env            # edit: port, names, CA URL, provisioner, STEPPATH_HOST …
    mkdir -p secrets
    printf '%s' 'the-webui-provisioner-password' > secrets/step_provisioner_password
    printf '%s' 'a-long-admin-password'          > secrets/webui_admin_password
-   chmod 600 secrets/*
+   chmod 600 secrets/*             # readable by WEBUI_UID (see the guide)
    ```
 
    `secrets/webui_admin_password` is read only when no account exists yet; it is
-   hashed immediately. You can delete its content after the first start. If you
-   leave the file out entirely (remove `WEBUI_ADMIN_PASSWORD_FILE`), a random
-   password is generated and printed once in `docker compose logs`.
+   hashed immediately. You can delete its content after the first start.
 
 3. Start it:
 
    ```sh
-   docker compose up -d --build
+   docker compose up -d --build                                # CA files on this host
+   docker compose -f docker-compose.remote.yml up -d --build   # remote CA with a SQL database
    docker compose logs -f webui
    ```
 
    Then open `https://<WEBUI_TLS_CN>:<WEBUI_PORT>/`. Your browser must trust your
    step-ca root (`step certificate install $(step path)/certs/root_ca.crt`).
 
-### What the container needs from step-ca
-
-| Mount / setting | Purpose |
-| --- | --- |
-| `$STEPPATH/db` → `/stepca/db` (read-only) | The certificate list. Badger/BBolt are locked by the running CA, so the UI copies the directory to a private temp snapshot and reads the copy. The CA's files are never opened for writing. |
-| `$STEPPATH/certs/root_ca.crt` → `/stepca/root_ca.crt` (read-only) | Trust anchor when talking to the CA. Alternatively set `STEP_FINGERPRINT` and the root is downloaded. |
-| `STEP_CA_URL`, `STEP_PROVISIONER`, provisioner password secret | Issue the UI's HTTPS certificate. |
-| `WEBUI_UID`/`WEBUI_GID` | Must be able to read the db files (`stat -c '%u:%g' $STEPPATH/db`). The official step-ca image uses 1000. |
-
-If step-ca runs in Docker with a named volume, point the mounts at that volume
-instead (see `docker-compose.test.yml` for an example). For `mysql` or
-`postgresql` backends set `STEPCA_DB_TYPE` and `STEPCA_DB_DATASOURCE` to the DSN
-(use a read-only database account) and drop the db mount.
-
 ### CA settings (remote management)
 
-The CA settings pages use step-ca's admin API, which is off by default. Turn it
-on with `"enableAdmin": true` in the `authority` section of `ca.json` (for a
-new Docker CA: `DOCKER_STEPCA_INIT_REMOTE_MANAGEMENT=true`) and restart
-step-ca. The first start then moves the provisioners from `ca.json` into the
-database and creates the super admin `step` on the first JWK provisioner.
-
-The UI signs in to the admin API as `STEP_ADMIN_SUBJECT` (default `step`)
-through `STEP_ADMIN_PROVISIONER` (default: `STEP_PROVISIONER`) with that
-provisioner's password. It requests a 24-hour admin certificate and reuses it,
-so you will see one `step` certificate per day in the certificate list.
-
-What step-ca's open-source edition does **not** offer through the admin API
-(it answers "only available in Certificate Manager" or "not supported in
-standalone mode"): ACME EAB keys and per-provisioner / per-ACME-account
-policies. Settings that only exist in `ca.json` (listen address, DNS names,
-database, TLS, CRL, KMS, global claims) are shown read-only; change them on
-the CA host and restart step-ca. Set `WEBUI_DISABLE_CA_SETTINGS=true` to hide
-the settings pages.
+The CA settings pages use step-ca's admin API (`"enableAdmin": true` in
+`ca.json`). The UI signs in as `STEP_ADMIN_SUBJECT` (default `step`) through
+`STEP_ADMIN_PROVISIONER` (default: `STEP_PROVISIONER`) and caches a 24-hour
+admin certificate. The open-source step-ca does not offer ACME EAB keys or
+per-provisioner policies through that API; `ca.json`-only settings are shown
+read-only. Set `WEBUI_DISABLE_CA_SETTINGS=true` to hide the pages. Details in
+[docs/CONFIGURATION.md](docs/CONFIGURATION.md#25-remote-management-optional-for-the-ca-settings-pages).
 
 Known step-ca 0.30 quirk: right after a super admin is added or promoted, the
 CA may refuse to remove or demote it ("last super admin") until step-ca is
 restarted. The UI says so when it happens.
-
-### Configuration reference
-
-| Variable | Default | |
-| --- | --- | --- |
-| `WEBUI_PORT` | `8443` | HTTPS listen port |
-| `WEBUI_TLS_CN` / `WEBUI_TLS_SANS` | `localhost` / – | Names on the UI certificate (comma separated SANs, DNS names or IPs) |
-| `WEBUI_TLS_NOT_AFTER` | CA default | e.g. `720h` |
-| `WEBUI_TLS_CHECK_INTERVAL` | `10m` | How often renewal is checked |
-| `WEBUI_ADMIN_USER` | `admin` | First account's name |
-| `WEBUI_ADMIN_PASSWORD_FILE` / `WEBUI_ADMIN_PASSWORD_HASH` | – | First account's password (file) or ready-made hash (`webui hash-password`) |
-| `STEP_CA_URL` | `https://step-ca:9000` | |
-| `WEBUI_PUBLIC_CA_URL` | `STEP_CA_URL` | CA URL shown to clients on `/ca` |
-| `STEP_ADMIN_SUBJECT` / `STEP_ADMIN_PROVISIONER` / `STEP_ADMIN_PASSWORD_FILE` | `step` / `STEP_PROVISIONER` / its password | CA admin used by the settings pages |
-| `STEPCA_CONFIG` | `/stepca/ca.json` | `ca.json` shown read-only on the Configuration page |
-| `WEBUI_DISABLE_CA_SETTINGS` | `false` | Hide the CA settings pages |
-| `STEP_ROOT` / `STEP_FINGERPRINT` | – | One is required |
-| `STEP_PROVISIONER` / `STEP_PROVISIONER_PASSWORD_FILE` | – | Required |
-| `STEPCA_DB_TYPE` | `badgerv2` | `badgerv2`, `badger`, `bbolt`, `mysql`, `postgresql` (as `db.type` in `ca.json`) |
-| `STEPCA_DB_DATASOURCE` | `/stepca/db` | Directory, file or DSN |
-| `STEPCA_DB_NAME` | `step` | SQL database name |
-| `WEBUI_CERT_CACHE_TTL` | `30s` | How long a database read is reused |
-| `WEBUI_REQUIRE_SEPARATE_APPROVER` | `false` | `true`: an admin cannot approve their own request (four-eyes) |
-| `WEBUI_MAX_CERT_VALIDITY` | `8760h` | Longest validity a request may ask for (the CA's own limits still apply) |
-| `WEBUI_SESSION_IDLE` / `WEBUI_SESSION_MAX` | `30m` / `8h` | Session timeouts |
-| `WEBUI_LOGIN_MAX_FAILURES` / `WEBUI_LOGIN_FAILURE_WINDOW` / `WEBUI_LOGIN_LOCKOUT` | `5` / `15m` / `15m` | Brute-force protection |
 
 ### Managing users
 

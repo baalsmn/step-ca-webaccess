@@ -1,6 +1,7 @@
 # Step-CA Web UI for an existing step-ca installation.
 # Copy .env.example to .env, adjust it, put the secrets in ./secrets/, then:
 #   docker compose up -d --build
+# Every setting is explained in docs/CONFIGURATION.md.
 name: step-ca-webui
 
 services:
@@ -15,33 +16,56 @@ services:
       WEBUI_PORT: ${WEBUI_PORT:-8443}
       WEBUI_TLS_CN: ${WEBUI_TLS_CN:-localhost}
       WEBUI_TLS_SANS: ${WEBUI_TLS_SANS:-}
+      WEBUI_TLS_NOT_AFTER: ${WEBUI_TLS_NOT_AFTER:-}
+      WEBUI_TLS_CHECK_INTERVAL: ${WEBUI_TLS_CHECK_INTERVAL:-}
       WEBUI_ADMIN_USER: ${WEBUI_ADMIN_USER:-admin}
       WEBUI_ADMIN_PASSWORD_FILE: /run/secrets/webui_admin_password
+      WEBUI_ADMIN_PASSWORD_HASH: ${WEBUI_ADMIN_PASSWORD_HASH:-}
+      # Your step-ca.
       STEP_CA_URL: ${STEP_CA_URL:?set STEP_CA_URL in .env}
       WEBUI_PUBLIC_CA_URL: ${WEBUI_PUBLIC_CA_URL:-}
       STEP_ROOT: /stepca/root_ca.crt
+      STEP_FINGERPRINT: ${STEP_FINGERPRINT:-}
       STEP_PROVISIONER: ${STEP_PROVISIONER:?set STEP_PROVISIONER in .env}
       STEP_PROVISIONER_PASSWORD_FILE: /run/secrets/step_provisioner_password
+      # step-ca's database (read only).
       STEPCA_DB_TYPE: ${STEPCA_DB_TYPE:-badgerv2}
-      STEPCA_DB_DATASOURCE: /stepca/db
+      STEPCA_DB_DATASOURCE: ${STEPCA_DB_DATASOURCE:-/stepca/db}
+      STEPCA_DB_NAME: ${STEPCA_DB_NAME:-}
       STEPCA_CONFIG: /stepca/ca.json
       # CA admin used by the CA settings pages (defaults: subject "step",
       # STEP_PROVISIONER and its password).
       STEP_ADMIN_SUBJECT: ${STEP_ADMIN_SUBJECT:-step}
       STEP_ADMIN_PROVISIONER: ${STEP_ADMIN_PROVISIONER:-}
+      STEP_ADMIN_PASSWORD_FILE: /run/secrets/step_admin_password
+      WEBUI_DISABLE_CA_SETTINGS: ${WEBUI_DISABLE_CA_SETTINGS:-}
+      # Requests, sessions and login policy (empty = built-in default).
+      WEBUI_REQUIRE_SEPARATE_APPROVER: ${WEBUI_REQUIRE_SEPARATE_APPROVER:-}
+      WEBUI_MAX_CERT_VALIDITY: ${WEBUI_MAX_CERT_VALIDITY:-}
+      WEBUI_CERT_CACHE_TTL: ${WEBUI_CERT_CACHE_TTL:-}
+      WEBUI_SESSION_IDLE: ${WEBUI_SESSION_IDLE:-}
+      WEBUI_SESSION_MAX: ${WEBUI_SESSION_MAX:-}
+      WEBUI_LOGIN_MAX_FAILURES: ${WEBUI_LOGIN_MAX_FAILURES:-}
+      WEBUI_LOGIN_FAILURE_WINDOW: ${WEBUI_LOGIN_FAILURE_WINDOW:-}
+      WEBUI_LOGIN_LOCKOUT: ${WEBUI_LOGIN_LOCKOUT:-}
     volumes:
       - webui-data:/data
-      # Read-only views of the step-ca installation ($STEPPATH on the host).
-      - ${STEPPATH_HOST:?set STEPPATH_HOST in .env}/db:/stepca/db:ro
-      - ${STEPPATH_HOST}/certs/root_ca.crt:/stepca/root_ca.crt:ro
+      # Read-only views of the step-ca installation. By default they are taken
+      # from $STEPPATH on the host (STEPPATH_HOST); each one can be pointed
+      # elsewhere on its own.
+      - ${STEPCA_DB_HOST:-${STEPPATH_HOST:?set STEPPATH_HOST in .env}/db}:/stepca/db:ro
+      - ${STEPCA_ROOT_HOST:-${STEPPATH_HOST}/certs/root_ca.crt}:/stepca/root_ca.crt:ro
       # Shown read-only (secrets redacted) on CA settings > Configuration.
-      - ${STEPPATH_HOST}/config/ca.json:/stepca/ca.json:ro
+      - ${STEPCA_CONFIG_HOST:-${STEPPATH_HOST}/config/ca.json}:/stepca/ca.json:ro
     secrets:
       - webui_admin_password
       - step_provisioner_password
-    # Needed when STEP_CA_URL points at the Docker host (e.g. https://host.docker.internal:9000).
+      - step_admin_password
+    # Lets the container reach a CA on the Docker host under the name in
+    # STEP_CA_URL. Set STEP_CA_HOST_ALIAS to that name when it is one of the
+    # CA's dnsNames but does not resolve inside the container.
     extra_hosts:
-      - "host.docker.internal:host-gateway"
+      - "${STEP_CA_HOST_ALIAS:-host.docker.internal}:host-gateway"
     read_only: true
     tmpfs:
       - /tmp
@@ -50,9 +74,13 @@ services:
 
 secrets:
   webui_admin_password:
-    file: ./secrets/webui_admin_password
+    file: ${WEBUI_ADMIN_PASSWORD_SECRET:-./secrets/webui_admin_password}
   step_provisioner_password:
-    file: ./secrets/step_provisioner_password
+    file: ${STEP_PROVISIONER_PASSWORD_SECRET:-./secrets/step_provisioner_password}
+  # Defaults to the provisioner password; point it at another file when the
+  # CA admin belongs to a different provisioner.
+  step_admin_password:
+    file: ${STEP_ADMIN_PASSWORD_SECRET:-${STEP_PROVISIONER_PASSWORD_SECRET:-./secrets/step_provisioner_password}}
 
 volumes:
   webui-data:
