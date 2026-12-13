@@ -168,10 +168,17 @@ func (m *Manager) check(ctx context.Context, startup bool) error {
 
 func (m *Manager) ensureRoot(ctx context.Context) error {
 	if m.root != "" {
-		if _, err := os.Stat(m.root); err == nil {
+		// Docker creates an empty directory when a bind-mounted file is
+		// missing on the host, so only a non-empty regular file counts.
+		fi, err := os.Stat(m.root)
+		if err == nil && (!fi.Mode().IsRegular() || fi.Size() == 0) {
+			err = fmt.Errorf("not a certificate file")
+		}
+		if err == nil {
 			return nil
-		} else if m.opt.Fingerprint == "" {
-			return fmt.Errorf("root certificate %s: %w", m.root, err)
+		}
+		if m.opt.Fingerprint == "" {
+			return fmt.Errorf("root certificate %s: %w (mount root_ca.crt there or set STEP_FINGERPRINT)", m.root, err)
 		}
 	}
 	dst := filepath.Join(m.opt.Dir, "root_ca.crt")

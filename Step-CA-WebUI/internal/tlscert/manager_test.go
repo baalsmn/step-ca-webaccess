@@ -1,8 +1,12 @@
 package tlscert
 
 import (
+	"context"
 	"crypto/x509"
 	"net"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -27,5 +31,24 @@ func TestMatchesNames(t *testing.T) {
 	m.opt.SANs = append(m.opt.SANs, "new.lan")
 	if m.matchesNames(leaf) {
 		t.Fatal("cert missing a configured SAN accepted")
+	}
+}
+
+// A bind mount of a missing root_ca.crt shows up as an empty directory.
+func TestEnsureRootIgnoresDirectory(t *testing.T) {
+	dir := t.TempDir()
+	m := New(Options{RootCertPath: dir, Dir: t.TempDir(), StepBinary: "false"})
+	if err := m.ensureRoot(context.Background()); err == nil || !strings.Contains(err.Error(), "STEP_FINGERPRINT") {
+		t.Fatalf("directory accepted as root certificate: %v", err)
+	}
+	m = New(Options{RootCertPath: dir, Fingerprint: "abc", Dir: t.TempDir(), StepBinary: "false"})
+	if err := m.ensureRoot(context.Background()); err == nil || !strings.Contains(err.Error(), "download root certificate") {
+		t.Fatalf("fingerprint not used when the root mount is a directory: %v", err)
+	}
+	f := filepath.Join(t.TempDir(), "root_ca.crt")
+	os.WriteFile(f, []byte("x"), 0o600)
+	m = New(Options{RootCertPath: f, Dir: t.TempDir(), StepBinary: "false"})
+	if err := m.ensureRoot(context.Background()); err != nil {
+		t.Fatalf("existing root file rejected: %v", err)
 	}
 }
