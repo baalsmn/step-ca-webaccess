@@ -6,10 +6,12 @@ ARG RUNTIME_IMAGE=smallstep/step-cli:0.30.2
 
 FROM ${GO_IMAGE} AS build
 WORKDIR /src
+# Git commit, set for published images only (see internal/version).
+ARG REVISION=
 COPY . .
 # Uses ./vendor when present (offline builds: run `go mod vendor` first).
 RUN if [ -d vendor ]; then flags=-mod=vendor; else go mod download; flags=; fi \
- && CGO_ENABLED=0 go build $flags -trimpath -ldflags="-s -w" -o /out/webui ./cmd/webui \
+ && CGO_ENABLED=0 go build $flags -trimpath -ldflags="-s -w -X github.com/baalsmn/step-ca-webaccess/Step-CA-WebUI/internal/version.revision=$REVISION" -o /out/webui ./cmd/webui \
  && mkdir -p /out/data
 
 FROM ${RUNTIME_IMAGE}

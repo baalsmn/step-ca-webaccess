@@ -10,7 +10,8 @@ name: step-ca-webui
 services:
   webui:
     build: .
-    image: step-ca-webui:local
+    # Built from this checkout, unless WEBUI_IMAGE names a published release.
+    image: ${WEBUI_IMAGE:-step-ca-webui:local}
     restart: unless-stopped
     ports:
       - "${WEBUI_BIND:-0.0.0.0}:${WEBUI_PORT:-8443}:${WEBUI_PORT:-8443}"

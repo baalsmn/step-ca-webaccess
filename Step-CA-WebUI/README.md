@@ -154,6 +154,26 @@ the result in step-ca itself. `KEEP_STACK=1` leaves the stack running
 
 Offline builds: run `go mod vendor` first; the Dockerfile uses `./vendor` when present.
 
+## Releases
+
+Versions are `MAJOR.MINOR.PATCH` numbers, listed in [CHANGELOG.md](CHANGELOG.md).
+The running version is in the page footer after sign-in and in
+`docker compose exec webui webui version`. An image you build yourself says
+`(source build)`; a published one names its git commit.
+
+To run a published image (linux/amd64) instead of building one, set
+`WEBUI_IMAGE=ghcr.io/baalsmn/step-ca-webui:0.1.0` in `.env`, then:
+
+```sh
+docker compose pull && docker compose up -d --no-build
+```
+
+To publish a release, open a pull request that changes the number in
+`internal/version/VERSION` and moves the *Unreleased* entries in `CHANGELOG.md`
+under a `## X.Y.Z - YYYY-MM-DD` heading. Merging it to `main` runs the tests,
+then publishes the image, the `vX.Y.Z` tag and the GitHub release. Other merges
+publish nothing.
+
 ## Limitations
 
 - Signing and revocation use the configured JWK provisioner, so the CA's

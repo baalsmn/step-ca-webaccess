@@ -31,7 +31,7 @@
 {{template "content" .}}
 </main>
 <footer>
-  CA: <code>{{.CA.URL}}</code>{{if .WebCert}} · This page: {{.WebCert}}{{end}}
+  CA: <code>{{.CA.URL}}</code>{{if .WebCert}} · This page: {{.WebCert}}{{end}}{{if .Version}} · Version {{.Version}}{{end}}
 </footer>
 </body>
 </html>

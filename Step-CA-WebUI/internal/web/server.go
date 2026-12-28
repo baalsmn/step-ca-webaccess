@@ -22,6 +22,7 @@ import (
 	"github.com/baalsmn/step-ca-webaccess/Step-CA-WebUI/internal/certs"
 	"github.com/baalsmn/step-ca-webaccess/Step-CA-WebUI/internal/requests"
 	"github.com/baalsmn/step-ca-webaccess/Step-CA-WebUI/internal/users"
+	"github.com/baalsmn/step-ca-webaccess/Step-CA-WebUI/internal/version"
 )
 
 //go:embed templates/*.html
@@ -253,6 +254,7 @@ type pageData struct {
 	Settings bool
 	CA       CAInfo
 	WebCert  string
+	Version  string // only set for signed-in users
 	Error    string
 	Notice   string
 	Data     any
@@ -262,6 +264,9 @@ func (s *Server) render(w http.ResponseWriter, status int, page string, d pageDa
 	d.CA = s.opt.Info
 	if s.opt.Info.WebUICert != nil {
 		d.WebCert = s.opt.Info.WebUICert()
+	}
+	if d.Session != nil {
+		d.Version = version.String()
 	}
 	d.Settings = s.opt.Settings.Admin != nil
 	if d.Session != nil && d.Session.Role == users.RoleAdmin && s.opt.Requests != nil {

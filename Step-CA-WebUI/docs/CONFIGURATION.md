@@ -286,6 +286,7 @@ the others are passed to the container. An empty value means the default.
 | `WEBUI_TLS_SANS` | – | no | More names on the certificate, comma separated, DNS names or IP addresses |
 | `WEBUI_TLS_NOT_AFTER` | provisioner default | no | Lifetime of the UI's certificate, e.g. `720h` (within the provisioner's maximum) |
 | `WEBUI_TLS_CHECK_INTERVAL` | `10m` | no | How often the UI checks whether its certificate needs renewal |
+| `WEBUI_IMAGE` (compose) | `step-ca-webui:local` | no | Image to run; set it to a published release such as `ghcr.io/baalsmn/step-ca-webui:0.1.0` to run that instead of building (see "Releases" in the README) |
 | `WEBUI_UID` / `WEBUI_GID` (compose) | `1000` / `1000` | no | User the container runs as; must be able to read the database files and secrets |
 | `WEBUI_ADMIN_USER` | `admin` | no | Name of the first account, created when no account exists |
 | `WEBUI_ADMIN_PASSWORD_SECRET` (compose) | `./secrets/webui_admin_password` | yes (file must exist) | Host file with the first account's password |
