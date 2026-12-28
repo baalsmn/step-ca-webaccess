@@ -17,6 +17,7 @@ import (
 	"github.com/baalsmn/step-ca-webaccess/Step-CA-WebUI/internal/certs"
 	"github.com/baalsmn/step-ca-webaccess/Step-CA-WebUI/internal/requests"
 	"github.com/baalsmn/step-ca-webaccess/Step-CA-WebUI/internal/users"
+	"github.com/baalsmn/step-ca-webaccess/Step-CA-WebUI/internal/version"
 )
 
 type fakeReader struct{}
@@ -187,5 +188,18 @@ func TestChangePassword(t *testing.T) {
 	log, _ := os.ReadFile(e.audit)
 	if !strings.Contains(string(log), `"event":"password.change"`) || !strings.Contains(string(log), `"event":"password.change.failure"`) {
 		t.Fatal("password change not audited")
+	}
+}
+
+func TestVersionShownOnlyAfterSignIn(t *testing.T) {
+	e := newEnv(t)
+	for _, path := range []string{"/login", "/ca"} {
+		if _, body := e.get(t, path); strings.Contains(body, version.Number()) {
+			t.Errorf("%s shows the version without a session", path)
+		}
+	}
+	e.post(t, "/login", url.Values{"username": {"alice"}, "password": {"initial-password-1"}}, true)
+	if _, body := e.get(t, "/account"); !strings.Contains(body, "Version "+version.String()) {
+		t.Error("footer does not show the version after sign-in")
 	}
 }

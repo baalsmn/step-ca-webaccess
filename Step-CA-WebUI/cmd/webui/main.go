@@ -7,6 +7,7 @@
 //	webui user passwd NAME        reset a user's password (password read from stdin)
 //	webui user delete NAME        delete a user
 //	webui user list               list users
+//	webui version                 print the version
 //	webui healthcheck             probe the local HTTPS server (Docker HEALTHCHECK)
 package main
 
@@ -34,6 +35,7 @@ import (
 	"github.com/baalsmn/step-ca-webaccess/Step-CA-WebUI/internal/requests"
 	"github.com/baalsmn/step-ca-webaccess/Step-CA-WebUI/internal/tlscert"
 	"github.com/baalsmn/step-ca-webaccess/Step-CA-WebUI/internal/users"
+	"github.com/baalsmn/step-ca-webaccess/Step-CA-WebUI/internal/version"
 	"github.com/baalsmn/step-ca-webaccess/Step-CA-WebUI/internal/web"
 )
 
@@ -44,6 +46,8 @@ func main() {
 	switch {
 	case len(args) == 0 || args[0] == "serve":
 		err = serve()
+	case args[0] == "version":
+		fmt.Println(version.String())
 	case args[0] == "healthcheck":
 		err = healthcheck()
 	case args[0] == "hash-password":
@@ -211,8 +215,8 @@ func serve() error {
 		defer c()
 		hs.Shutdown(sctx)
 	}()
-	auditLog.Log(audit.ServerStart, "system", "", true, map[string]string{"addr": cfg.ListenAddr})
-	log.Printf("serving HTTPS on %s", cfg.ListenAddr)
+	auditLog.Log(audit.ServerStart, "system", "", true, map[string]string{"addr": cfg.ListenAddr, "version": version.String()})
+	log.Printf("Step-CA Web UI %s serving HTTPS on %s", version.String(), cfg.ListenAddr)
 	if err := hs.ListenAndServeTLS("", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
